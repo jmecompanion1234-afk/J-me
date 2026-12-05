@@ -99,14 +99,17 @@ uses it too, automatically.
 ### Building the Windows installer
 
 ```
-npm run dist        # dist/J-me-Setup-<version>.exe (about 130 MB)
+npm run dist        # dist/J-me-Setup-<version>.exe (about 170 MB)
 npm run dist:dir    # only the unpacked app, dist/win-unpacked/J-me.exe, quicker to test
 ```
 
 The installer needs no Node and no clone: it installs the desktop app for the current user,
 and the app downloads its speech models (about 250 MB) into `%APPDATA%\J-me\models` the
-first time it runs, with the progress on the status line. The brain is still Ollama on the
-same machine. The installer is not code-signed, so Windows SmartScreen warns on first run
+first time it runs, with the progress on the status line. The brain is Ollama when it is
+running on the machine; when it is not, settings (⚙) offer the **built-in brain**: the same
+Qwen 2.5 model run inside J-me by llama.cpp (node-llama-cpp, on the GPU through Vulkan), a
+one-time download of 4.7 GB (7B, with 6 GB or more of GPU memory) or 1.9 GB (3B). So the
+installed app needs nothing else. The installer is not code-signed, so Windows SmartScreen warns on first run
 ("More info", then "Run anyway"). `node tools/desktop_test.mjs FILE.wav --exe
 dist/win-unpacked/J-me.exe` tests the built app from an empty data folder.
 

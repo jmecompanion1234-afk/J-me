@@ -2,6 +2,8 @@
 // microphone, flip the switch, wait for cards, and take screenshots.
 //
 //   node tools/desktop_test.mjs sessions/cues.wav [--seconds 90] [--docs samples/docs] [--shots DIR] [--system]
+//       [--brain builtin|ollama|auto] [--brain-dir DIR]   which brain; builtin downloads the model
+//                                            into DIR first when it is not there (GBs, once)
 //       [--exe dist/win-unpacked/J-me.exe]   the built app instead of the J-me folder; with a
 //                                            fresh data folder it downloads the speech models first
 //
@@ -29,7 +31,7 @@ const app = await electron.launch({
   cwd: ROOT,
   ...(exe ? { executablePath: exe } : {}),
   args: [...(exe ? [] : ['desktop/main.mjs']), '--use-fake-device-for-media-stream', `--use-file-for-fake-audio-capture=${wav}%noloop`],
-  env: { ...process.env, JME_DATA: data, JME_PORT: opt('port', '8797') },
+  env: { ...process.env, JME_DATA: data, JME_PORT: opt('port', '8797'), ...(opt('brain-dir', null) ? { JME_BRAIN: path.resolve(opt('brain-dir')) } : {}) },
 });
 app.process().stdout?.on('data', (d) => process.stdout.write(String(d).replace(/^/gm, '  engine| ')));
 app.process().stderr?.on('data', (d) => { const s = String(d); if (!/DevTools|GPU|cache/i.test(s)) process.stderr.write(s.replace(/^/gm, '  stderr| ')); });
@@ -71,6 +73,20 @@ try {
     await page.waitForFunction(() => /speech models ready|⚠/.test(document.querySelector('#jme-overlay').shadowRoot.querySelector('.st').textContent), null, { timeout: 15 * 60000, polling: 1000 });
     console.log(`  ${(await panel()).status} after ${Math.round((Date.now() - t) / 1000)} s`);
   }
+  const brain = opt('brain', null);
+  if (brain) {
+    await page.evaluate((b) => window.jme.set({ brain: b }), brain);
+    await page.waitForFunction((b) => window.jme.settings.brain === b, brain);
+    if (brain === 'builtin' && !(await page.evaluate(() => window.jme.settings.brainInfo.downloaded))) {
+      console.log('getting the built-in brain…');
+      const t = Date.now();
+      await page.evaluate(() => window.jme.send({ type: 'brain-get' }));
+      await page.waitForFunction(() => window.jme.settings.brainInfo.downloaded || /did not download/.test(document.querySelector('#jme-overlay').shadowRoot.querySelector('.st').textContent), null, { timeout: 60 * 60000, polling: 2000 });
+      console.log(`  ${(await panel()).status} after ${Math.round((Date.now() - t) / 1000)} s`);
+    }
+    if (brain === 'builtin') await page.waitForFunction(() => window.jme.settings.brainInfo.active || /did not|no brain/.test(document.querySelector('#jme-overlay').shadowRoot.querySelector('.st').textContent), null, { timeout: 5 * 60000, polling: 1000 });
+    console.log('brain:', JSON.stringify(await page.evaluate(() => window.jme.settings.brainInfo)));
+  }
   await page.selectOption('#source', 'mic');
   await page.click('.sw');
   let peak = 0;
@@ -97,7 +113,7 @@ try {
   await shot('3-card-open');
   await page.click('.sw');
   await page.click('#gear');
-  await page.waitForFunction(() => !/Looking for/.test(document.getElementById('brainstate').textContent));
+  await page.waitForFunction(() => !/^Looking/.test(document.getElementById('brainstate').textContent));
   console.log('settings · brain:', await page.textContent('#brainstate'), '· model:', await page.inputValue('#model'), '· docs:', await page.textContent('#docsstate'));
   await shot('4-settings');
   await page.click('#closeset');

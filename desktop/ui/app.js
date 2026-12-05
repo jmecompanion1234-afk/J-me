@@ -112,28 +112,41 @@ const setEl = $('settings');
 const MASK = '••••••••';
 const DEFAULT_MODEL = { openai: 'gpt-4.1-mini', anthropic: 'claude-sonnet-5-5', custom: 'qwen2.5:7b' };
 
+// The brain: Ollama when it is running, else the model built into J-me (downloaded on request).
+let brainApi = null;
 async function showBrain() {
-  const st = $('brainstate'), sel = $('model');
-  try {
-    const b = await (await fetch('/api/brain')).json();
-    if (!b.running) {
-      st.innerHTML = '<span class="bad">Ollama is not running.</span> J-me\'s brain is a local model served by Ollama (ollama.com). Until it runs, cards come only from the calculator and spoken cues.';
-      sel.innerHTML = '<option></option>'; sel.options[0].textContent = b.model;
-      sel.disabled = true;
-      return;
-    }
-    sel.disabled = !b.models.length;
-    const names = b.models.includes(b.model) || !b.model ? b.models : [b.model, ...b.models];
-    sel.innerHTML = names.map((m) => `<option${m === b.model ? ' selected' : ''}></option>`).join('');
-    [...sel.options].forEach((o, i) => { o.value = o.textContent = names[i]; });
-    st.innerHTML = b.models.length
-      ? '<span class="ok">Ollama is running.</span> A 7B model keeps up with speech on a GPU with 6 GB or more; a 3B model is quicker and plainer.'
-      : '<span class="bad">Ollama is running but has no model.</span> In a terminal: <kbd>ollama pull qwen2.5:7b</kbd>';
-  } catch {
-    st.textContent = 'The engine did not answer.';
+  try { brainApi = await (await fetch('/api/brain')).json(); } catch { brainApi = null; }
+  renderBrain();
+}
+function renderBrain() {
+  const st = $('brainstate'), sel = $('model'), get = $('brainget');
+  const v = jme.settings, b = brainApi, info = v.brainInfo || {};
+  $('brainpref').value = v.brain || 'auto';
+  if (!b) { st.textContent = 'Looking…'; get.hidden = true; return; }
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const lines = [];
+  if (info.active) lines.push(`<span class="ok">In use: ${esc(info.active)}.</span>`);
+  else if (info.downloading == null) lines.push('<span class="bad">No brain yet.</span> Until there is one, cards come only from the calculator and spoken cues.');
+  lines.push(b.running ? (b.models.length ? 'Ollama is running.' : 'Ollama is running but has no model (in a terminal: <kbd>ollama pull qwen2.5:7b</kbd>).') : 'Ollama is not running.');
+  if (info.builtin) {
+    if (info.downloading != null) lines.push(`Getting the built-in brain: ${Math.floor(info.downloading * 100)}%. J-me can be used meanwhile.`);
+    else if (info.downloaded) lines.push(`The built-in brain is on this machine: ${esc(info.downloaded)}.`);
+    else if (b.suitable) lines.push(`The built-in brain needs nothing else installed. For this machine: ${esc(b.suitable.name.replace(' (built in)', ''))}, a ${b.suitable.gb} GB download, once${b.suitable.gpu === 'cpu' ? ' (no GPU was found, so it will be slow)' : ''}.`);
+    else lines.push('The built-in brain cannot run on this machine.');
   }
+  st.innerHTML = lines.join(' ');
+  get.hidden = !(info.builtin && !info.downloaded && info.downloading == null && b.suitable);
+  if (!get.hidden) get.textContent = `Get the built-in brain (${b.suitable.gb} GB)`;
+  // The Ollama model list, when Ollama is there to use.
+  $('modelrow').style.display = b.running && b.models.length && (v.brain || 'auto') !== 'builtin' ? '' : 'none';
+  const current = v.model || b.model;
+  const names = b.models.includes(current) || !current ? b.models : [current, ...b.models];
+  sel.innerHTML = names.map(() => '<option></option>').join('');
+  [...sel.options].forEach((o, i) => { o.value = o.textContent = names[i]; o.selected = names[i] === current; });
 }
 $('model').onchange = (e) => jme.set({ model: e.target.value });
+$('brainpref').onchange = (e) => jme.set({ brain: e.target.value });
+$('brainget').onclick = () => { $('brainget').hidden = true; jme.send({ type: 'brain-get' }); };
 
 function showSettings(v) {
   for (const r of document.querySelectorAll('input[name=ai]')) r.checked = r.value === (v.aiService || 'chatgpt');
@@ -153,7 +166,7 @@ function showSettings(v) {
   $('furlrow').style.display = $('fprov').value === 'custom' ? '' : 'none';
   $('fmodel').placeholder = DEFAULT_MODEL[$('fprov').value] || 'default for the provider';
 }
-jme.on((ev) => { if (ev.type === 'settings') showSettings(ev.values || {}); });
+jme.on((ev) => { if (ev.type === 'settings') { showSettings(ev.values || {}); if (!setEl.hidden) renderBrain(); } });
 
 for (const r of document.querySelectorAll('input[name=ai]')) r.onchange = () => jme.set({ aiService: r.value });
 const setDocs = (dir) => jme.set({ docsDir: dir });

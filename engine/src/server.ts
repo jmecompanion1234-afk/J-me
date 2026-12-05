@@ -10,6 +10,8 @@ import { SessionLog, newSessionId } from './session_log.ts';
 import { LocalDocs } from './providers/localdocs.ts';
 import { frontierAnswer, type FrontierSettings } from './frontier.ts';
 import { ensureSpeechModels, haveSpeechModels } from './models.ts';
+import { downloadedModel, downloadModel, loadLocalBrain, suitableModel } from './localbrain.ts';
+import type { Chat } from './brain.ts';
 
 export interface ServeOptions {
   port: number;
@@ -27,6 +29,8 @@ export interface ServeOptions {
   settingsFile?: string;
   /** when the port is taken, take any free one instead of failing */
   portFallback?: boolean;
+  /** where the built-in brain's model file lives; absent: Ollama is the only brain */
+  localBrainDir?: string;
   /** download the speech models into modelsDir when they are not there (the installed app) */
   fetchModels?: boolean;
   /** write the once-a-second queue snapshots to the session log (default true) */
@@ -41,6 +45,8 @@ export interface Served {
 
 /** What a person can change while it runs. Stored in the settings file, shown on every screen. */
 export interface Settings {
+  /** which brain: Ollama when it is running, else the built-in one (auto), or one of them always */
+  brain?: 'auto' | 'ollama' | 'builtin';
   /** the Ollama model */
   model?: string;
   /** the AI a card hands off to */
@@ -55,7 +61,7 @@ export interface Settings {
 /** Any screen may flip these; the rest only the machine itself (a phone on the Wi-Fi must not
  *  point J-me at a folder or read a key). */
 const OPEN_KEYS = new Set(['aiService', 'searchDocs', 'searchWeb']);
-const LOCAL_KEYS = new Set(['model', 'docsDir', 'frontier']);
+const LOCAL_KEYS = new Set(['brain', 'model', 'docsDir', 'frontier']);
 /** A stored API key never goes back to a screen; this stands in for it. */
 const KEY_MASK = '••••••••';
 
@@ -140,6 +146,8 @@ export async function serve(o: ServeOptions): Promise<Served> {
       searchWeb: settings.searchWeb !== false,
       docsDir: settings.docsDir ?? '',
       docsInfo,
+      brain: settings.brain ?? 'auto',
+      brainInfo: { builtin: !!o.localBrainDir, downloaded: o.localBrainDir ? (downloadedModel(o.localBrainDir)?.name ?? null) : null, downloading: brainDownload, active: brainName },
       frontier: settings.frontier ? { ...settings.frontier, key: settings.frontier.key ? KEY_MASK : '' } : null,
     },
   });
@@ -158,7 +166,13 @@ export async function serve(o: ServeOptions): Promise<Served> {
     return e;
   };
   let engine = makeEngine();
+  /** the built-in brain, once loaded and chosen; undefined means Ollama */
+  let activeChat: Chat | undefined;
+  let brainName = '';
+  /** 0..1 while the built-in brain's model is downloading */
+  let brainDownload: number | null = null;
   function applySettings(): void {
+    engine.anticipator.opts.chat = activeChat;
     engine.opts.fetchWeb = settings.searchWeb !== false;
     engine.opts.docs = settings.searchDocs !== false && docs?.ready ? docs : undefined;
     if (settings.model) engine.anticipator.opts.model = settings.model;
@@ -171,30 +185,79 @@ export async function serve(o: ServeOptions): Promise<Served> {
   /** Is there a brain? Says so on the status line instead of failing quietly every 15 seconds. */
   async function checkBrain(): Promise<void> {
     const a = engine.anticipator.opts;
-    if (a.chat) return;
-    const models = await ollamaModels(a.host);
-    if (!models) {
-      onEvent({ type: 'error', now: engine.now, text: 'no brain: Ollama is not running on this machine (ollama.com). The calculator and spoken cues still work.' });
-      return;
+    const pref = settings.brain ?? 'auto';
+    const dir = o.localBrainDir;
+    const was = brainName;
+    try {
+      if (pref !== 'builtin' || !dir) {
+        const models = await ollamaModels(a.host);
+        if (models?.length) {
+          activeChat = undefined;
+          a.chat = undefined;
+          if (!(models.includes(a.model) || models.includes(`${a.model}:latest`))) {
+            const pick = ['qwen2.5:7b', 'qwen2.5:3b'].find((m) => models.includes(m)) ?? models[0];
+            engine.status(`brain: ${pick} (${a.model} is not pulled)`);
+            a.model = pick;
+          }
+          brainName = `${a.model} (Ollama)`;
+          return;
+        }
+        if (pref === 'ollama' || !dir) {
+          brainName = '';
+          onEvent({ type: 'error', now: engine.now, text: models ? `no brain: Ollama has no model yet (run: ollama pull ${a.model})` : 'no brain: Ollama is not running on this machine (ollama.com). The calculator and spoken cues still work.' });
+          return;
+        }
+      }
+      if (!downloadedModel(dir)) {
+        brainName = '';
+        activeChat = undefined;
+        if (brainDownload === null) onEvent({ type: 'error', now: engine.now, text: 'no brain yet: open settings (⚙) and get the built-in brain, or start Ollama. The calculator and spoken cues still work.' });
+        return;
+      }
+      if (!activeChat) engine.status('loading the built-in brain…');
+      const b = await loadLocalBrain(dir);
+      activeChat = b.chat;
+      applySettings();
+      if (brainName !== `${b.name} on ${b.gpu}`) engine.status(`brain: ${b.name} on ${b.gpu}`);
+      brainName = `${b.name} on ${b.gpu}`;
+    } catch (e) {
+      brainName = '';
+      activeChat = undefined;
+      onEvent({ type: 'error', now: engine.now, text: `the built-in brain did not load: ${e instanceof Error ? e.message : String(e)}` });
+    } finally {
+      if (brainName !== was) broadcast(settingsEvent());
     }
-    if (models.includes(a.model) || models.includes(`${a.model}:latest`)) return;
-    const pick = ['qwen2.5:7b', 'qwen2.5:3b'].find((m) => models.includes(m)) ?? models[0];
-    if (!pick) {
-      onEvent({ type: 'error', now: engine.now, text: `no brain: Ollama has no model yet (run: ollama pull ${a.model})` });
-      return;
-    }
-    engine.status(`brain: ${pick} (${a.model} is not pulled)`);
-    a.model = pick;
+  }
+
+  /** Download the built-in brain's model (the person pressed the button), then switch to it. */
+  function getBrain(): void {
+    const dir = o.localBrainDir;
+    if (!dir || brainDownload !== null) return;
+    brainDownload = 0;
     broadcast(settingsEvent());
+    let last = -1;
+    downloadModel(dir, (f, model) => {
+      const pct = Math.floor(f * 100);
+      if (pct === last) return;
+      last = pct;
+      brainDownload = f;
+      engine.status(`getting the built-in brain (${model.gb} GB, once): ${pct}%`);
+      broadcast(settingsEvent());
+    }).then(
+      () => { brainDownload = null; broadcast(settingsEvent()); return checkBrain(); },
+      (e) => { brainDownload = null; broadcast(settingsEvent()); onEvent({ type: 'error', now: engine.now, text: `the built-in brain did not download: ${e instanceof Error ? e.message : String(e)}` }); },
+    );
   }
 
   function setSettings(values: Record<string, unknown>, local: boolean): void {
     let reloadDocs = false;
+    let recheckBrain = false;
     for (const [k, v] of Object.entries(values ?? {})) {
       if (!(OPEN_KEYS.has(k) || (local && LOCAL_KEYS.has(k)))) continue;
       if (k === 'aiService' && (v === 'chatgpt' || v === 'claude' || v === 'perplexity')) settings.aiService = v;
       else if ((k === 'searchDocs' || k === 'searchWeb') && typeof v === 'boolean') settings[k] = v;
-      else if (k === 'model' && typeof v === 'string' && v.trim()) settings.model = v.trim();
+      else if (k === 'model' && typeof v === 'string' && v.trim()) { settings.model = v.trim(); recheckBrain = true; }
+      else if (k === 'brain' && (v === 'auto' || v === 'ollama' || v === 'builtin')) { settings.brain = v; recheckBrain = true; }
       else if (k === 'docsDir' && typeof v === 'string') { settings.docsDir = v.trim() || undefined; reloadDocs = true; }
       else if (k === 'frontier') {
         const f = v as FrontierSettings | null;
@@ -210,6 +273,7 @@ export async function serve(o: ServeOptions): Promise<Served> {
     }
     saveSettings();
     applySettings();
+    if (recheckBrain) void checkBrain();
     const done = () => {
       broadcast(settingsEvent());
       const on = [engine.opts.docs ? `your documents (${docsInfo?.files ?? 0} files)` : '', engine.opts.fetchWeb ? 'the web' : ''].filter(Boolean);
@@ -258,7 +322,9 @@ export async function serve(o: ServeOptions): Promise<Served> {
       const a = engine.anticipator.opts;
       const models = await ollamaModels(a.host);
       res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
-      res.end(JSON.stringify({ host: a.host, model: a.model, running: !!models, models: models ?? [] }));
+      // What the built-in brain would be on this machine (this loads llama.cpp, not a model).
+      const suitable = o.localBrainDir ? await suitableModel().then((m) => ({ name: m.name, gb: m.gb, gpu: m.gpu }), () => null) : null;
+      res.end(JSON.stringify({ host: a.host, model: a.model, running: !!models, models: models ?? [], suitable }));
       return;
     }
     let full = o.statics?.[url.pathname];
@@ -348,6 +414,7 @@ export async function serve(o: ServeOptions): Promise<Served> {
       else if (msg.type === 'pause') engine.pause();
       else if (msg.type === 'resume') void engine.resume();
       else if (msg.type === 'set' && msg.values) setSettings(msg.values, local);
+      else if (msg.type === 'brain-get' && local) getBrain();
       else if (msg.type === 'start') {
         // The switch flipped on: a new listen starts from an empty queue, in the mode that
         // suits the source (the room decays faster than a podcast).
@@ -376,6 +443,8 @@ export async function serve(o: ServeOptions): Promise<Served> {
   });
 
   ensureEar();
+  // The desktop app warms its brain while the window opens, so the first card is not late.
+  if (o.localBrainDir) void checkBrain();
   o.log(`J-me listening at http://localhost:${port}  (session ${sessionId}, log ${log.file})`);
   return {
     port,

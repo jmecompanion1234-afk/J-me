@@ -148,7 +148,11 @@ cards, strips, 📄 docs and 🌐 web pills as the extension's panel.
    browser.
 
 Settings and session logs live in your user profile (`%APPDATA%\J-me` on Windows), not in
-the J-me folder. The brain is Ollama on this machine; without it the calculator and the
+the J-me folder. The brain is Ollama when it is running on this machine. When it is not, open ⚙ and press
+**Get the built-in brain**: J-me downloads a Qwen 2.5 model once (4.7 GB with 6 GB or more
+of GPU memory, else 1.9 GB) and runs it itself, no other program needed. "Which brain" in
+settings forces one or the other. Do not keep both loaded on a small GPU: two 7B models do
+not fit in 8 GB, and the second one crawls. Until there is a brain the calculator and the
 spoken cues still make cards, and the status line says the brain is missing. Capturing the
 computer's sound is Windows-only so far; on macOS and Linux use the microphone.
 

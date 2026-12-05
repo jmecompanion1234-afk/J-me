@@ -37,6 +37,7 @@ try {
     // downloads them into the user's data folder the first time it runs.
     modelsDir: env.JME_MODELS ?? (existsSync(path.join(ROOT, 'models', 'silero_vad.onnx')) ? path.join(ROOT, 'models') : path.join(data, 'models')),
     fetchModels: true,
+    localBrainDir: env.JME_BRAIN ?? path.join(data, 'models', 'brain'),
     sessionsDir: path.join(data, 'sessions'),
     settingsFile,
     mode: 'media',

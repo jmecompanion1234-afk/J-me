@@ -24,6 +24,7 @@
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
+    "node-llama-cpp": "^3.22.4",
     "sherpa-onnx-node": "^1.12.0",
     "ws": "^8.18.0",
     "zod": "^4.6.7"
@@ -57,11 +58,17 @@
       "desktop/ui/**",
       "extension/overlay.js",
       "extension/icons/**",
-      "ui/worklet.js"
+      "ui/worklet.js",
+      "!node_modules/@node-llama-cpp/win-x64-cuda/**",
+      "!node_modules/@node-llama-cpp/win-x64-cuda-ext/**",
+      "!node_modules/@node-llama-cpp/win-arm64/**"
     ],
     "asarUnpack": [
       "node_modules/sherpa-onnx-node/**",
-      "node_modules/sherpa-onnx-win-x64/**"
+      "node_modules/sherpa-onnx-win-x64/**",
+      "node_modules/node-llama-cpp/bins/**",
+      "node_modules/node-llama-cpp/llama/**",
+      "node_modules/@node-llama-cpp/**"
     ],
     "win": {
       "target": [

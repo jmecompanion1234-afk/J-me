@@ -65,8 +65,12 @@
 
     <section>
       <h2>Brain</h2>
-      <p id="brainstate">Looking for Ollama…</p>
-      <label class="f">Model <select id="model"></select></label>
+      <label class="f">Which brain
+        <select id="brainpref"><option value="auto">Automatic: Ollama when it is running, else the built-in one</option><option value="ollama">Ollama</option><option value="builtin">Built in</option></select>
+      </label>
+      <p id="brainstate">Looking…</p>
+      <button class="b" id="brainget" hidden></button>
+      <label class="f" id="modelrow">Ollama model <select id="model"></select></label>
     </section>
 
     <section>
