@@ -2,12 +2,14 @@
 // Electron shell (desktop/main.mjs) with its folders in the environment. It runs apart from the
 // window so speech recognition never stalls the interface. Reports its port to the shell.
 import path from 'node:path';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { serve } from '../engine/src/server.ts';
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const env = process.env;
+// The shell says where the app's files are (inside the installed app this file is a bundle
+// in desktop/dist, so its own place is no guide).
+const ROOT = env.JME_ROOT ?? path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const data = env.JME_DATA ?? ROOT;
 const settingsFile = path.join(data, 'settings.json');
 
@@ -31,7 +33,10 @@ try {
       '/worklet.js': path.join(ROOT, 'ui', 'worklet.js'),
       '/icon.png': path.join(ROOT, 'extension', 'icons', '128.png'),
     },
-    modelsDir: env.JME_MODELS ?? path.join(ROOT, 'models'),
+    // The developer install has the speech models in the J-me folder; the installed app
+    // downloads them into the user's data folder the first time it runs.
+    modelsDir: env.JME_MODELS ?? (existsSync(path.join(ROOT, 'models', 'silero_vad.onnx')) ? path.join(ROOT, 'models') : path.join(data, 'models')),
+    fetchModels: true,
     sessionsDir: path.join(data, 'sessions'),
     settingsFile,
     mode: 'media',

@@ -9,6 +9,7 @@ import { LiveSource } from './sources/live.ts';
 import { SessionLog, newSessionId } from './session_log.ts';
 import { LocalDocs } from './providers/localdocs.ts';
 import { frontierAnswer, type FrontierSettings } from './frontier.ts';
+import { ensureSpeechModels, haveSpeechModels } from './models.ts';
 
 export interface ServeOptions {
   port: number;
@@ -26,6 +27,8 @@ export interface ServeOptions {
   settingsFile?: string;
   /** when the port is taken, take any free one instead of failing */
   portFallback?: boolean;
+  /** download the speech models into modelsDir when they are not there (the installed app) */
+  fetchModels?: boolean;
   /** write the once-a-second queue snapshots to the session log (default true) */
   logQueue?: boolean;
   log: (line: string) => void;
@@ -235,6 +238,17 @@ export async function serve(o: ServeOptions): Promise<Served> {
     }
   }
 
+  // ---- the ear's models: fetched once by the installed app, on first run ----
+  let earOk = !o.fetchModels || haveSpeechModels(o.modelsDir);
+  let earLoading: Promise<void> | null = null;
+  function ensureEar(): void {
+    if (earOk || earLoading) return;
+    earLoading = ensureSpeechModels(o.modelsDir, (t) => engine.status(t)).then(
+      () => { earOk = true; engine.status('speech models ready'); },
+      (e) => { earLoading = null; onEvent({ type: 'error', now: engine.now, text: `${e instanceof Error ? e.message : String(e)}. Check the connection, then switch listening off and on.` }); },
+    );
+  }
+
   const uiRoot = path.resolve(o.uiDir);
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url ?? '/', 'http://x');
@@ -297,6 +311,7 @@ export async function serve(o: ServeOptions): Promise<Served> {
     for (const s of engine.transcript.window(clock(), 120)) send(ws, { type: 'segment', segment: s } satisfies EngineEvent);
     ws.on('message', (data, isBinary) => {
       if (isBinary) {
+        if (!earOk) return; // still downloading: this audio is not heard
         if (!live) {
           try {
             live = new LiveSource({
@@ -347,6 +362,7 @@ export async function serve(o: ServeOptions): Promise<Served> {
         }
         broadcast({ type: 'hello', mode, sessionId, now: clock() } satisfies EngineEvent);
         engine.status('listening');
+        ensureEar();
         void checkBrain();
       } else if (msg.type === 'stop') {
         live?.flush();
@@ -359,6 +375,7 @@ export async function serve(o: ServeOptions): Promise<Served> {
     });
   });
 
+  ensureEar();
   o.log(`J-me listening at http://localhost:${port}  (session ${sessionId}, log ${log.file})`);
   return {
     port,

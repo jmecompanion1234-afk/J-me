@@ -9,7 +9,9 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const ROOT = path.resolve(HERE, '..');
+// Installed, the app's files are in an archive (app.asar) and the engine is one bundled file;
+// from the J-me folder the engine's TypeScript runs as it is.
+const ROOT = app.isPackaged ? app.getAppPath() : path.resolve(HERE, '..');
 const ICON = path.join(ROOT, 'extension', 'icons', '128.png');
 const HOTKEYS = { show: 'CommandOrControl+Shift+J', listen: 'CommandOrControl+Shift+L' };
 
@@ -34,10 +36,10 @@ const ours = (url) => !!origin && typeof url === 'string' && (url === origin || 
 
 function startHost() {
   return new Promise((resolve, reject) => {
-    host = utilityProcess.fork(path.join(HERE, 'host.ts'), [], {
+    host = utilityProcess.fork(app.isPackaged ? path.join(HERE, 'dist', 'host.mjs') : path.join(HERE, 'host.ts'), [], {
       serviceName: 'J-me engine',
       stdio: 'inherit',
-      env: { ...process.env, JME_DATA: DATA },
+      env: { ...process.env, JME_DATA: DATA, JME_ROOT: ROOT },
     });
     host.once('message', (m) => (m && m.port ? resolve(m.port) : reject(new Error((m && m.error) || 'the engine did not start'))));
     host.once('exit', (code) => {

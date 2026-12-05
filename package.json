@@ -4,6 +4,7 @@
   "private": true,
   "description": "A local, private 'pull that up' buffer for live conversations: it listens and keeps the searches and prompts the talk is about to need.",
   "license": "MIT",
+  "main": "desktop/main.mjs",
   "type": "module",
   "engines": {
     "node": ">=24"
@@ -17,7 +18,9 @@
     "build:ext": "node scripts/build-ext.mjs",
     "test:ext": "node tools/ext_test.mjs",
     "bridge": "node engine/src/bridge.ts",
-    "mcp": "node engine/src/mcp.ts"
+    "mcp": "node engine/src/mcp.ts",
+    "dist": "node scripts/build-desktop.mjs",
+    "dist:dir": "node scripts/build-desktop.mjs --dir"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
@@ -33,9 +36,43 @@
     "@types/node": "^24.0.0",
     "@types/ws": "^8.5.12",
     "electron": "^45.6.1",
+    "electron-builder": "^26.18.0",
     "esbuild": "^0.28.2",
     "onnxruntime-web": "^1.31.0-dev.20260914-8d85527a0",
     "playwright": "^1.65.0",
     "typescript": "^5.6.0"
+  },
+  "build": {
+    "appId": "io.github.jmecompanion1234-afk.jme",
+    "productName": "J-me",
+    "directories": {
+      "output": "dist",
+      "buildResources": "desktop/resources"
+    },
+    "files": [
+      "package.json",
+      "desktop/main.mjs",
+      "desktop/preload.cjs",
+      "desktop/dist/**",
+      "desktop/ui/**",
+      "extension/overlay.js",
+      "extension/icons/**",
+      "ui/worklet.js"
+    ],
+    "asarUnpack": [
+      "node_modules/sherpa-onnx-node/**",
+      "node_modules/sherpa-onnx-win-x64/**"
+    ],
+    "win": {
+      "target": [
+        "nsis"
+      ],
+      "icon": "desktop/resources/icon.png"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "artifactName": "J-me-Setup-${version}.${ext}"
+    }
   }
 }

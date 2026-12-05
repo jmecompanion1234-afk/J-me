@@ -2,6 +2,8 @@
 // microphone, flip the switch, wait for cards, and take screenshots.
 //
 //   node tools/desktop_test.mjs sessions/cues.wav [--seconds 90] [--docs samples/docs] [--shots DIR] [--system]
+//       [--exe dist/win-unpacked/J-me.exe]   the built app instead of the J-me folder; with a
+//                                            fresh data folder it downloads the speech models first
 //
 // --system also switches to "this computer's sound" for a few seconds and reports whether the
 // capture opened (it hears whatever the machine is playing; silence is fine for the check).
@@ -22,9 +24,11 @@ const docs = opt('docs', null) ? path.resolve(opt('docs')) : null;
 if (shots) mkdirSync(shots, { recursive: true });
 const data = mkdtempSync(path.join(os.tmpdir(), 'jme-desktop-test-'));
 
+const exe = opt('exe', null) ? path.resolve(opt('exe')) : null;
 const app = await electron.launch({
   cwd: ROOT,
-  args: ['desktop/main.mjs', '--use-fake-device-for-media-stream', `--use-file-for-fake-audio-capture=${wav}%noloop`],
+  ...(exe ? { executablePath: exe } : {}),
+  args: [...(exe ? [] : ['desktop/main.mjs']), '--use-fake-device-for-media-stream', `--use-file-for-fake-audio-capture=${wav}%noloop`],
   env: { ...process.env, JME_DATA: data, JME_PORT: opt('port', '8797') },
 });
 app.process().stdout?.on('data', (d) => process.stdout.write(String(d).replace(/^/gm, '  engine| ')));
@@ -49,7 +53,7 @@ try {
       level: document.getElementById('lvl').style.width,
     };
   });
-  await page.waitForFunction(() => document.querySelector('#jme-overlay').shadowRoot.querySelector('.st').textContent === 'ready', null, { timeout: 15000 });
+  await page.waitForFunction(() => document.querySelector('#jme-overlay').shadowRoot.querySelector('.st').textContent !== 'starting…', null, { timeout: 15000 });
   console.log('window up:', JSON.stringify(await app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows()[0]; return { title: w.getTitle(), onTop: w.isAlwaysOnTop(), bounds: w.getBounds() }; })));
   await shot('1-ready');
 
@@ -59,6 +63,14 @@ try {
     console.log('documents:', JSON.stringify(await page.evaluate(() => window.jme.settings.docsInfo)));
   }
 
+  // A first run downloads the speech models; audio is not heard until they are there.
+  await page.waitForTimeout(3000);
+  if (/speech models|unpacking/.test((await panel()).status)) {
+    console.log('first run: waiting for the speech models…');
+    const t = Date.now();
+    await page.waitForFunction(() => /speech models ready|⚠/.test(document.querySelector('#jme-overlay').shadowRoot.querySelector('.st').textContent), null, { timeout: 15 * 60000, polling: 1000 });
+    console.log(`  ${(await panel()).status} after ${Math.round((Date.now() - t) / 1000)} s`);
+  }
   await page.selectOption('#source', 'mic');
   await page.click('.sw');
   let peak = 0;
