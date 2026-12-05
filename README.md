@@ -99,7 +99,7 @@ uses it too, automatically.
 ### Building the Windows installer
 
 ```
-npm run dist        # dist/J-me-Setup-<version>.exe (about 170 MB)
+npm run dist        # dist/J-me-Setup-<version>.exe (about 190 MB)
 npm run dist:dir    # only the unpacked app, dist/win-unpacked/J-me.exe, quicker to test
 ```
 
