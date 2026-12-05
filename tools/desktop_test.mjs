@@ -1,0 +1,110 @@
+// Drive the desktop app end to end: launch it with a speech file standing in for the
+// microphone, flip the switch, wait for cards, and take screenshots.
+//
+//   node tools/desktop_test.mjs sessions/cues.wav [--seconds 90] [--docs samples/docs] [--shots DIR] [--system]
+//
+// --system also switches to "this computer's sound" for a few seconds and reports whether the
+// capture opened (it hears whatever the machine is playing; silence is fine for the check).
+import { _electron as electron } from 'playwright';
+import path from 'node:path';
+import os from 'node:os';
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const argv = process.argv.slice(2);
+const opt = (name, dflt) => { const i = argv.indexOf(`--${name}`); return i >= 0 ? argv[i + 1] : dflt; };
+const wav = argv[0] && !argv[0].startsWith('--') ? path.resolve(argv[0]) : null;
+if (!wav) { console.error('usage: node tools/desktop_test.mjs FILE.wav [--seconds N] [--docs DIR] [--shots DIR] [--system]'); process.exit(2); }
+const seconds = Number(opt('seconds', 90));
+const shots = opt('shots', null) ? path.resolve(opt('shots')) : null;
+const docs = opt('docs', null) ? path.resolve(opt('docs')) : null;
+if (shots) mkdirSync(shots, { recursive: true });
+const data = mkdtempSync(path.join(os.tmpdir(), 'jme-desktop-test-'));
+
+const app = await electron.launch({
+  cwd: ROOT,
+  args: ['desktop/main.mjs', '--use-fake-device-for-media-stream', `--use-file-for-fake-audio-capture=${wav}%noloop`],
+  env: { ...process.env, JME_DATA: data, JME_PORT: opt('port', '8797') },
+});
+app.process().stdout?.on('data', (d) => process.stdout.write(String(d).replace(/^/gm, '  engine| ')));
+app.process().stderr?.on('data', (d) => { const s = String(d); if (!/DevTools|GPU|cache/i.test(s)) process.stderr.write(s.replace(/^/gm, '  stderr| ')); });
+let failed = false;
+const fail = (m) => { failed = true; console.log('FAIL ' + m); };
+try {
+  const page = await app.firstWindow();
+  page.on('pageerror', (e) => fail('page error: ' + e.message));
+  page.on('console', (m) => { if (m.type() === 'error') console.log('  console| ' + m.text()); });
+  await page.waitForSelector('#jme-overlay');
+  const shot = async (name) => { if (shots) await page.screenshot({ path: path.join(shots, name + '.png') }); };
+  const panel = () => page.evaluate(() => {
+    const r = document.querySelector('#jme-overlay').shadowRoot;
+    return {
+      status: r.querySelector('.st').textContent,
+      transcript: r.querySelector('.tr').textContent,
+      cards: [...r.querySelectorAll('.card')].map((c) => ({ text: c.querySelector('.t span').textContent, why: c.querySelector('.why').textContent, pinned: c.classList.contains('pinned'), ready: !!c.querySelector('.dot') })),
+      pictures: r.querySelectorAll('.imgs img').length,
+      videos: r.querySelectorAll('.vids a').length,
+      note: document.getElementById('note').textContent,
+      level: document.getElementById('lvl').style.width,
+    };
+  });
+  await page.waitForFunction(() => document.querySelector('#jme-overlay').shadowRoot.querySelector('.st').textContent === 'ready', null, { timeout: 15000 });
+  console.log('window up:', JSON.stringify(await app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows()[0]; return { title: w.getTitle(), onTop: w.isAlwaysOnTop(), bounds: w.getBounds() }; })));
+  await shot('1-ready');
+
+  if (docs) {
+    await page.evaluate((dir) => window.jme.set({ docsDir: dir }), docs);
+    await page.waitForFunction(() => window.jme.settings.docsInfo && window.jme.settings.docsInfo.chunks > 0, null, { timeout: 10000 });
+    console.log('documents:', JSON.stringify(await page.evaluate(() => window.jme.settings.docsInfo)));
+  }
+
+  await page.selectOption('#source', 'mic');
+  await page.click('.sw');
+  let peak = 0;
+  const t0 = Date.now();
+  let last = '';
+  while (Date.now() - t0 < seconds * 1000) {
+    await page.waitForTimeout(5000);
+    const p = await panel();
+    peak = Math.max(peak, parseInt(p.level) || 0);
+    const line = `${Math.round((Date.now() - t0) / 1000)}s  cards ${p.cards.length}  pics ${p.pictures}  vids ${p.videos}  · ${p.status}${p.note ? '  NOTE ' + p.note : ''}`;
+    if (line !== last) console.log(line);
+    last = line;
+  }
+  const end = await panel();
+  console.log('transcript tail:', end.transcript.slice(-200));
+  for (const c of end.cards) console.log(`  ${c.pinned ? '★' : ' '}${c.ready ? '●' : ' '} ${c.text}   (${c.why})`);
+  if (!peak) fail('the level meter never moved: no audio reached the page');
+  if (!end.transcript) fail('no transcript: the ear heard nothing');
+  if (!end.cards.length) fail('no cards');
+  await shot('2-listening');
+  // open the first ready card
+  await page.evaluate(() => { const r = document.querySelector('#jme-overlay').shadowRoot; const c = [...r.querySelectorAll('.card')].find((x) => x.querySelector('.dot')); if (c) c.querySelector('.t span').click(); });
+  await page.waitForTimeout(500);
+  await shot('3-card-open');
+  await page.click('.sw');
+  await page.click('#gear');
+  await page.waitForFunction(() => !/Looking for/.test(document.getElementById('brainstate').textContent));
+  console.log('settings · brain:', await page.textContent('#brainstate'), '· model:', await page.inputValue('#model'), '· docs:', await page.textContent('#docsstate'));
+  await shot('4-settings');
+  await page.click('#closeset');
+
+  if (argv.includes('--system')) {
+    await page.selectOption('#source', 'system');
+    await page.click('.sw');
+    await page.waitForTimeout(4000);
+    const p = await panel();
+    const on = await page.isChecked('#listen');
+    console.log(`system sound: switch ${on ? 'on' : 'OFF'}, level ${p.level || '0'}, status "${p.status}"${p.note ? ', note "' + p.note + '"' : ''}`);
+    if (!on) fail('the computer\'s sound did not open: ' + p.note);
+    if (on) await page.click('.sw');
+  }
+} catch (e) {
+  fail(e && e.stack ? e.stack : String(e));
+} finally {
+  await app.close().catch(() => {});
+  try { rmSync(data, { recursive: true, force: true }); } catch {}
+}
+console.log(failed ? 'desktop test: FAILED' : 'desktop test: ok');
+process.exit(failed ? 1 : 0);

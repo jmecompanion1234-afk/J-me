@@ -3,7 +3,8 @@
 // links, an "Ask <your AI>" hand-off, and the pictures that feed the strip across the top.
 (() => {
   if (window.__jme) { window.__jme.show(); return; }
-  const PANEL = location.protocol === 'chrome-extension:';
+  // The desktop app's page sets __jmePanel: the same panel, filling its window.
+  const PANEL = location.protocol === 'chrome-extension:' || !!window.__jmePanel;
   const host = document.createElement('div');
   host.id = 'jme-overlay';
   host.style.cssText = PANEL

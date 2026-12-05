@@ -82,7 +82,15 @@ npm run setup            # downloads the speech models (~250 MB), looks at the G
 
 Then:
 
-- **Windows:** double-click `J-me.cmd` (`J-me-shared.cmd` also lets a phone on the same Wi-Fi open the page).
+- **The desktop app (no browser, no extension):** double-click `J-me-app.cmd`, or `npm run app`.
+  J-me opens in its own small window that stays on top of whatever you are watching, with a
+  tray icon. Flip the switch and it listens to **this computer's sound** (any app: a video
+  player, Zoom, Teams, a game) with no share dialog, to the **microphone**, or to **both** for
+  a call. `Ctrl+Shift+J` shows or hides it from anywhere, `Ctrl+Shift+L` starts or stops
+  listening. Settings (⚙) hold the brain's model, your documents folder, the hand-off AI and
+  the optional API key. Capturing the computer's sound works on Windows so far; the
+  microphone works everywhere.
+- **Windows, in a browser tab:** double-click `J-me.cmd` (`J-me-shared.cmd` also lets a phone on the same Wi-Fi open the page).
 - **macOS / Linux:** `./jme.sh` (`./jme.sh --shared` for the phone).
 
 The queue page opens. Pick a source, flip the switch. With Ollama running, the extension
@@ -129,6 +137,7 @@ to search a folder of your own notes for every item. Design notes in
 extension/         Chrome/Edge: toolbar switch, side panel (microphone), settings, on-page overlay
 extension/src/     the in-browser engine (ear, brains, offscreen page), bundled by npm run build:ext
 engine/src/        the core loop (Node + TypeScript, no build step), shared with the extension
+desktop/           the desktop app: Electron shell (main.mjs), the engine process (host.ts), its page (ui/)
 ui/                the queue page (developer install)
 scripts/           setup (models + Ollama) and the extension build
 tools/             caption fetcher, extension test harness (Playwright)

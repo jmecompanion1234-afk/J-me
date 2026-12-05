@@ -23,7 +23,7 @@ interface SherpaModule {
   Vad: new (cfg: unknown, bufferSec: number) => {
     acceptWaveform(s: Float32Array): void;
     isEmpty(): boolean;
-    front(): { start: number; samples: Float32Array };
+    front(enableExternalBuffer?: boolean): { start: number; samples: Float32Array };
     pop(): void;
     flush(): void;
   };
@@ -119,7 +119,9 @@ export class LiveSource {
 
   private drainSegments(): void {
     while (!this.vad.isEmpty()) {
-      const seg = this.vad.front();
+      // false: a copy, not an external buffer. Electron forbids external buffers (the desktop
+      // app runs this file) and the process dies without a word; plain Node takes either.
+      const seg = this.vad.front(false);
       this.vad.pop();
       const dur = seg.samples.length / this.o.sampleRate;
       const t1 = this.o.clock();

@@ -55,7 +55,8 @@ async function main(): Promise<void> {
   // Brain: --model, else $JME_MODEL, else what setup wrote to jme.local.json, else the 7B default.
   let localModel: string | undefined;
   try { localModel = JSON.parse(readFileSync(path.join(ROOT, 'jme.local.json'), 'utf8')).model; } catch {}
-  const model = arg('model') ?? process.env.JME_MODEL ?? localModel;
+  const explicitModel = arg('model') ?? process.env.JME_MODEL;
+  const model = explicitModel ?? localModel;
   const anticipator = { ...(model ? { model } : {}), ...(process.env.JME_OLLAMA ? { host: process.env.JME_OLLAMA } : {}) };
   const windowSec = Number(arg('window') ?? 60);
   const anticipateEvery = Number(arg('every') ?? 15);
@@ -86,7 +87,10 @@ async function main(): Promise<void> {
     sessionsDir: path.join(ROOT, 'sessions'),
     mode,
     docsDir: arg('docs') ? path.resolve(arg('docs') as string) : undefined,
-    engine: { anticipator, windowSec, anticipateEvery },
+    // Live, the stored model comes from the settings file (the same jme.local.json setup writes),
+    // so only an explicit --model or $JME_MODEL overrides it.
+    settingsFile: path.join(ROOT, 'jme.local.json'),
+    engine: { anticipator: { ...(explicitModel ? { model: explicitModel } : {}), ...(process.env.JME_OLLAMA ? { host: process.env.JME_OLLAMA } : {}) }, windowSec, anticipateEvery },
     log,
   });
 }

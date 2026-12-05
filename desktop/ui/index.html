@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>J-me</title>
+<link rel="icon" href="icon.png">
+<style>
+  html, body { margin: 0; height: 100%; background: #0f1115; color: #e8e8ec; font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  body { display: flex; flex-direction: column; height: 100dvh; }
+  .src { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-bottom: 1px solid #262a33; }
+  .sw { display: flex; align-items: center; cursor: pointer; }
+  .sw input { appearance: none; width: 40px; height: 22px; border-radius: 11px; background: #262a33; position: relative; cursor: pointer; margin: 0; transition: background .2s; }
+  .sw input::after { content: ""; position: absolute; top: 2px; left: 2px; width: 18px; height: 18px; border-radius: 50%; background: #8a8f9c; transition: left .2s, background .2s; }
+  .sw input:checked { background: #f2b84b; } .sw input:checked::after { left: 20px; background: #111; }
+  .sw input:focus-visible, button:focus-visible, select:focus-visible { outline: 2px solid #6ea8fe; outline-offset: 2px; }
+  select, input[type=text], input[type=password] { font: inherit; font-size: 13px; background: #171a21; color: #e8e8ec; border: 1px solid #262a33; border-radius: 6px; padding: 5px 6px; min-width: 0; }
+  #source { flex: 1; }
+  #source:disabled { color: #8a8f9c; }
+  /* how loud the ear is hearing: proof it is listening to the right thing */
+  .lvl { width: 34px; height: 6px; border-radius: 3px; background: #262a33; overflow: hidden; flex: 0 0 auto; }
+  .lvl i { display: block; height: 100%; width: 0; background: #7bd88f; transition: width .1s linear; }
+  .ic { all: unset; cursor: pointer; color: #8a8f9c; font-size: 15px; padding: 2px 5px; border-radius: 6px; line-height: 1; }
+  .ic:hover { color: #e8e8ec; background: #171a21; } .ic.on { color: #f2b84b; }
+  #note { display: none; padding: 6px 10px; font-size: 12px; color: #f2b84b; border-bottom: 1px solid #262a33; }
+  #note.on { display: block; }
+  #jme-root { flex: 1; min-height: 0; }
+  #settings { position: fixed; inset: 0; background: #0f1115; overflow: auto; padding: 12px 14px 24px; z-index: 10; }
+  #settings[hidden] { display: none; }
+  #settings header { display: flex; align-items: center; margin-bottom: 10px; }
+  #settings h1 { font-size: 16px; margin: 0; flex: 1; }
+  #settings section { border: 1px solid #262a33; border-radius: 10px; padding: 10px 12px; margin-bottom: 10px; background: #171a21; }
+  #settings h2 { font-size: 14px; margin: 0 0 4px; }
+  #settings p { margin: 4px 0 8px; color: #8a8f9c; font-size: 12px; }
+  #settings label { display: block; margin: 5px 0; font-size: 13px; cursor: pointer; }
+  #settings label.f { cursor: default; color: #8a8f9c; font-size: 12px; }
+  #settings label.f input, #settings label.f select { display: block; width: 100%; box-sizing: border-box; margin-top: 2px; background: #0f1115; }
+  #settings .row { display: flex; gap: 6px; align-items: center; }
+  #settings .row input[type=text] { flex: 1; background: #0f1115; }
+  #settings button.b { font: inherit; font-size: 13px; background: #f2b84b; color: #111; border: 0; border-radius: 6px; padding: 5px 10px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+  #settings button.b.ghost { background: transparent; color: #8a8f9c; border: 1px solid #262a33; }
+  .ok { color: #7bd88f; } .bad { color: #f27b7b; }
+  kbd { background: #0f1115; border: 1px solid #262a33; border-radius: 4px; padding: 0 5px; font: 12px ui-monospace, Consolas, monospace; color: #e8e8ec; }
+  .desk { display: none; } body.desktop .desk { display: revert; }
+</style>
+</head>
+<body>
+  <div class="src">
+    <label class="sw" title="Listen"><input type="checkbox" id="listen" role="switch" aria-label="Listen"></label>
+    <select id="source" title="What to listen to">
+      <option value="system">This computer's sound</option>
+      <option value="mic">The microphone (the room)</option>
+      <option value="both">Both (a call: them and me)</option>
+    </select>
+    <span class="lvl" title="What the ear is hearing"><i id="lvl"></i></span>
+    <button class="ic desk" id="ontop" title="Stay on top of other windows">📌</button>
+    <button class="ic" id="gear" title="Settings">⚙</button>
+  </div>
+  <div id="note"></div>
+  <div id="jme-root"></div>
+
+  <div id="settings" hidden>
+    <header><h1>J-me settings</h1><button class="ic" id="closeset" title="Close">×</button></header>
+
+    <section>
+      <h2>Brain</h2>
+      <p id="brainstate">Looking for Ollama…</p>
+      <label class="f">Model <select id="model"></select></label>
+    </section>
+
+    <section>
+      <h2>Your documents</h2>
+      <p>A folder of your own files (notes, minutes, contracts, specs: .md, .txt). Every card searches them before the web. They are read on this machine and stay on it.</p>
+      <div class="row"><input type="text" id="docsdir" placeholder="No folder chosen" spellcheck="false"><button class="b desk" id="docspick">Choose…</button></div>
+      <div class="row" style="margin-top:6px"><button class="b ghost" id="docsuse">Read this folder again</button><button class="b ghost" id="docsforget">Forget it</button></div>
+      <p id="docsstate"></p>
+    </section>
+
+    <section>
+      <h2>Which AI a card hands off to</h2>
+      <label><input type="radio" name="ai" value="chatgpt"> ChatGPT</label>
+      <label><input type="radio" name="ai" value="claude"> Claude</label>
+      <label><input type="radio" name="ai" value="perplexity"> Perplexity</label>
+    </section>
+
+    <section>
+      <h2>Answer inside J-me (optional)</h2>
+      <p>With your own API key every card gets an <b>Answer here</b> button. The key stays in J-me's settings file on this machine; only the question and the moment that raised it go to the provider, and only when you press the button. "Custom" is any OpenAI-compatible server (Ollama, LM Studio), no key needed.</p>
+      <label class="f">Provider
+        <select id="fprov"><option value="">Off</option><option value="openai">OpenAI</option><option value="anthropic">Anthropic</option><option value="custom">Custom (OpenAI-compatible)</option></select>
+      </label>
+      <label class="f">API key <input type="password" id="fkey" placeholder="sk-…" autocomplete="off"></label>
+      <label class="f">Model <input type="text" id="fmodel" placeholder="default for the provider"></label>
+      <label class="f" id="furlrow">Base URL <input type="text" id="furl" placeholder="http://127.0.0.1:11434/v1"></label>
+    </section>
+
+    <section class="desk">
+      <h2>The window</h2>
+      <label><input type="checkbox" id="ontopbox"> Stay on top of other windows (a fullscreen video too)</label>
+      <p><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>J</kbd> shows or hides J-me from anywhere. <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>L</kbd> starts or stops listening. Links open in your own browser.</p>
+    </section>
+  </div>
+
+  <script src="shim.js"></script>
+  <script src="overlay.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

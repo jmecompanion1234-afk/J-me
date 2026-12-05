@@ -1,5 +1,6 @@
 import http from 'node:http';
-import { promises as fs } from 'node:fs';
+import { promises as fs, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 import { WebSocketServer, type WebSocket } from 'ws';
 import type { EngineEvent, Mode } from './types.ts';
@@ -7,6 +8,7 @@ import { Engine, type EngineOptions } from './engine.ts';
 import { LiveSource } from './sources/live.ts';
 import { SessionLog, newSessionId } from './session_log.ts';
 import { LocalDocs } from './providers/localdocs.ts';
+import { frontierAnswer, type FrontierSettings } from './frontier.ts';
 
 export interface ServeOptions {
   port: number;
@@ -18,8 +20,41 @@ export interface ServeOptions {
   docsDir?: string;
   /** brain, window and cadence; mode and docs come from the fields above */
   engine?: Partial<EngineOptions>;
+  /** extra files served by URL path (the desktop page borrows the extension's card panel) */
+  statics?: Record<string, string>;
+  /** where the settings live (a JSON file); absent: in memory, for this run only */
+  settingsFile?: string;
+  /** when the port is taken, take any free one instead of failing */
+  portFallback?: boolean;
+  /** write the once-a-second queue snapshots to the session log (default true) */
+  logQueue?: boolean;
   log: (line: string) => void;
 }
+
+export interface Served {
+  port: number;
+  close(): Promise<void>;
+}
+
+/** What a person can change while it runs. Stored in the settings file, shown on every screen. */
+export interface Settings {
+  /** the Ollama model */
+  model?: string;
+  /** the AI a card hands off to */
+  aiService?: 'chatgpt' | 'claude' | 'perplexity';
+  searchDocs?: boolean;
+  searchWeb?: boolean;
+  /** the folder of the person's own documents */
+  docsDir?: string;
+  /** "Answer here": a frontier model with the person's own key */
+  frontier?: FrontierSettings | null;
+}
+/** Any screen may flip these; the rest only the machine itself (a phone on the Wi-Fi must not
+ *  point J-me at a folder or read a key). */
+const OPEN_KEYS = new Set(['aiService', 'searchDocs', 'searchWeb']);
+const LOCAL_KEYS = new Set(['model', 'docsDir', 'frontier']);
+/** A stored API key never goes back to a screen; this stands in for it. */
+const KEY_MASK = '••••••••';
 
 const MIME: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -30,42 +65,196 @@ const MIME: Record<string, string> = {
   '.png': 'image/png',
 };
 
+const isLoopback = (addr: string | undefined) => !!addr && (addr === '::1' || addr.startsWith('127.') || addr.startsWith('::ffff:127.'));
+
+/** The models an Ollama server has pulled, or null when it does not answer. */
+async function ollamaModels(host: string): Promise<string[] | null> {
+  try {
+    const res = await fetch(`${host}/api/tags`, { signal: AbortSignal.timeout(2500) });
+    if (!res.ok) return null;
+    const data = (await res.json()) as { models?: { name: string }[] };
+    return (data.models ?? []).map((m) => m.name);
+  } catch {
+    return null;
+  }
+}
+
 /**
- * Phase A server: serves the UI, takes microphone PCM over WebSocket, broadcasts engine
- * events to every connected page. One engine, one session, many screens.
+ * The live server: serves the page, takes audio PCM over WebSocket, broadcasts engine events to
+ * every connected screen. One engine, one session, many screens. The desktop app runs this
+ * inside itself; `npm start` runs it for a browser tab.
  */
-export async function serve(o: ServeOptions): Promise<void> {
+export async function serve(o: ServeOptions): Promise<Served> {
   const sessionId = newSessionId(o.mode);
   const log = new SessionLog(o.sessionsDir, sessionId);
-  let docs: LocalDocs | undefined;
-  if (o.docsDir) {
-    docs = new LocalDocs(o.docsDir);
-    const n = await docs.index();
-    o.log(`local docs: ${n} chunks indexed from ${o.docsDir}`);
-  }
-  const engine = new Engine({ ...(o.engine ?? {}), mode: o.mode, docs });
   const started = Date.now();
   const clock = () => (Date.now() - started) / 1000;
   const sockets = new Set<WebSocket>();
-  const broadcast = (ev: EngineEvent) => {
-    const s = JSON.stringify(ev);
-    for (const ws of sockets) if (ws.readyState === ws.OPEN) ws.send(s);
+  const send = (ws: WebSocket, ev: unknown) => { if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(ev)); };
+  const broadcast = (ev: unknown) => { for (const ws of sockets) send(ws, ev); };
+
+  // ---- settings: one JSON file, the same on every screen ----
+  let stored: Record<string, unknown> = {};
+  if (o.settingsFile) {
+    try { stored = JSON.parse(readFileSync(o.settingsFile, 'utf8')) as Record<string, unknown>; } catch {}
+  }
+  const settings = stored as Settings;
+  // What the command line named wins over what was stored.
+  if (o.docsDir) settings.docsDir = o.docsDir;
+  if (o.engine?.anticipator?.model) settings.model = o.engine.anticipator.model;
+  const saveSettings = () => {
+    if (!o.settingsFile) return;
+    try {
+      mkdirSync(path.dirname(o.settingsFile), { recursive: true });
+      writeFileSync(o.settingsFile, JSON.stringify(stored, null, 2) + '\n');
+    } catch (e) {
+      o.log(`  ! could not save settings: ${e instanceof Error ? e.message : String(e)}`);
+    }
   };
-  engine.on((ev) => {
-    log.write(ev);
+
+  let docs: LocalDocs | undefined;
+  let docsInfo: { dir: string; files: number; chunks: number } | null = null;
+  async function loadDocs(): Promise<void> {
+    docs = undefined;
+    docsInfo = null;
+    if (settings.docsDir) {
+      const d = new LocalDocs(settings.docsDir);
+      const chunks = await d.index();
+      docs = d;
+      docsInfo = { dir: settings.docsDir, files: d.names().length, chunks };
+      o.log(`local docs: ${chunks} chunks indexed from ${settings.docsDir}`);
+    }
+    applySettings();
+  }
+
+  /** What a screen sees: everything but the key. */
+  const settingsEvent = () => ({
+    type: 'settings',
+    values: {
+      model: engine.anticipator.opts.model,
+      aiService: settings.aiService ?? 'chatgpt',
+      searchDocs: settings.searchDocs !== false,
+      searchWeb: settings.searchWeb !== false,
+      docsDir: settings.docsDir ?? '',
+      docsInfo,
+      frontier: settings.frontier ? { ...settings.frontier, key: settings.frontier.key ? KEY_MASK : '' } : null,
+    },
+  });
+
+  // ---- the engine: rebuilt when a listen starts in another mode (room / media) ----
+  let mode = o.mode;
+  let context: string | undefined;
+  const onEvent = (ev: EngineEvent) => {
+    if (o.logQueue !== false || ev.type !== 'queue') log.write(ev);
     if (ev.type !== 'queue') o.log(describe(ev));
     broadcast(ev);
-  });
-  setInterval(() => engine.tick(clock()), 1000).unref();
+  };
+  const makeEngine = () => {
+    const e = new Engine({ ...(o.engine ?? {}), mode, ...(context ? { context } : {}) });
+    e.on(onEvent);
+    return e;
+  };
+  let engine = makeEngine();
+  function applySettings(): void {
+    engine.opts.fetchWeb = settings.searchWeb !== false;
+    engine.opts.docs = settings.searchDocs !== false && docs?.ready ? docs : undefined;
+    if (settings.model) engine.anticipator.opts.model = settings.model;
+  }
+  applySettings();
+  await loadDocs().catch((e) => o.log(`  ! documents: ${e instanceof Error ? e.message : String(e)}`));
+  const ticker = setInterval(() => engine.tick(clock()), 1000);
+  ticker.unref();
 
+  /** Is there a brain? Says so on the status line instead of failing quietly every 15 seconds. */
+  async function checkBrain(): Promise<void> {
+    const a = engine.anticipator.opts;
+    if (a.chat) return;
+    const models = await ollamaModels(a.host);
+    if (!models) {
+      onEvent({ type: 'error', now: engine.now, text: 'no brain: Ollama is not running on this machine (ollama.com). The calculator and spoken cues still work.' });
+      return;
+    }
+    if (models.includes(a.model) || models.includes(`${a.model}:latest`)) return;
+    const pick = ['qwen2.5:7b', 'qwen2.5:3b'].find((m) => models.includes(m)) ?? models[0];
+    if (!pick) {
+      onEvent({ type: 'error', now: engine.now, text: `no brain: Ollama has no model yet (run: ollama pull ${a.model})` });
+      return;
+    }
+    engine.status(`brain: ${pick} (${a.model} is not pulled)`);
+    a.model = pick;
+    broadcast(settingsEvent());
+  }
+
+  function setSettings(values: Record<string, unknown>, local: boolean): void {
+    let reloadDocs = false;
+    for (const [k, v] of Object.entries(values ?? {})) {
+      if (!(OPEN_KEYS.has(k) || (local && LOCAL_KEYS.has(k)))) continue;
+      if (k === 'aiService' && (v === 'chatgpt' || v === 'claude' || v === 'perplexity')) settings.aiService = v;
+      else if ((k === 'searchDocs' || k === 'searchWeb') && typeof v === 'boolean') settings[k] = v;
+      else if (k === 'model' && typeof v === 'string' && v.trim()) settings.model = v.trim();
+      else if (k === 'docsDir' && typeof v === 'string') { settings.docsDir = v.trim() || undefined; reloadDocs = true; }
+      else if (k === 'frontier') {
+        const f = v as FrontierSettings | null;
+        if (!f || !f.provider) settings.frontier = null;
+        else settings.frontier = {
+          provider: f.provider,
+          // the mask coming back means "the key I already gave you"
+          key: f.key === KEY_MASK ? (settings.frontier?.key ?? '') : String(f.key ?? ''),
+          model: String(f.model ?? ''),
+          ...(f.baseUrl ? { baseUrl: String(f.baseUrl) } : {}),
+        };
+      }
+    }
+    saveSettings();
+    applySettings();
+    const done = () => {
+      broadcast(settingsEvent());
+      const on = [engine.opts.docs ? `your documents (${docsInfo?.files ?? 0} files)` : '', engine.opts.fetchWeb ? 'the web' : ''].filter(Boolean);
+      engine.status(`searching: ${on.join(' + ') || 'nothing, both switches off'}`);
+    };
+    if (reloadDocs) loadDocs().then(done, (e) => { onEvent({ type: 'error', now: engine.now, text: `documents: ${e instanceof Error ? e.message : String(e)}` }); done(); });
+    else done();
+  }
+
+  /** Answer one card with the person's frontier model (their own key, kept on this machine). */
+  async function answerHere(id: string): Promise<void> {
+    const e = engine;
+    const it = e.queue.snapshot().find((i) => i.id === id);
+    if (!it) return;
+    const f = settings.frontier;
+    if (!f || (!f.key && f.provider !== 'custom')) { e.setAnswer(id, 'No key yet: open settings and add your API key under "Answer inside J-me".', 'frontier'); return; }
+    e.setAnswer(id, '…', 'frontier');
+    try {
+      const question = it.kind === 'prompt' ? it.text : `${it.text}\n\nWhat should I know about this?`;
+      const fromDocs = (it.results ?? []).filter((r) => r.source === 'docs').slice(0, 3).map((r) => `- ${r.title}: ${(r.snippet || '').slice(0, 240)}`);
+      const asked = fromDocs.length ? `${question}\n\nFrom my own documents (use them when they answer it, and say which):\n${fromDocs.join('\n')}` : question;
+      const text = await frontierAnswer(f, asked, (it.anchor?.text ?? '').replace(/\s+/g, ' ').slice(0, 300));
+      e.setAnswer(id, text || '(no answer)', 'frontier');
+    } catch (err) {
+      e.setAnswer(id, 'could not answer: ' + (err instanceof Error ? err.message : String(err)), 'frontier');
+    }
+  }
+
+  const uiRoot = path.resolve(o.uiDir);
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url ?? '/', 'http://x');
-    let file = url.pathname === '/' ? '/index.html' : url.pathname;
-    file = path.normalize(file).replace(/^(\.\.[/\\])+/, '');
-    const full = path.join(o.uiDir, file);
-    if (!full.startsWith(o.uiDir)) {
-      res.writeHead(403).end();
+    if (url.pathname === '/api/brain') {
+      // The settings view's model list. Only this machine may ask.
+      if (!isLoopback(req.socket.remoteAddress)) { res.writeHead(403).end(); return; }
+      const a = engine.anticipator.opts;
+      const models = await ollamaModels(a.host);
+      res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
+      res.end(JSON.stringify({ host: a.host, model: a.model, running: !!models, models: models ?? [] }));
       return;
+    }
+    let full = o.statics?.[url.pathname];
+    if (!full) {
+      const file = url.pathname === '/' ? '/index.html' : url.pathname;
+      full = path.join(uiRoot, path.normalize(file).replace(/^(\.\.[/\\])+/, ''));
+      if (!full.startsWith(uiRoot)) {
+        res.writeHead(403).end();
+        return;
+      }
     }
     try {
       const body = await fs.readFile(full);
@@ -76,31 +265,59 @@ export async function serve(o: ServeOptions): Promise<void> {
     }
   });
 
-  const wss = new WebSocketServer({ server });
-  wss.on('connection', (ws) => {
+  const listen = (port: number) => new Promise<void>((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(port, o.host, () => { server.off('error', reject); resolve(); });
+  });
+  try {
+    await listen(o.port);
+  } catch (e) {
+    if (!(o.portFallback && (e as NodeJS.ErrnoException).code === 'EADDRINUSE')) throw e;
+    await listen(0);
+  }
+  const port = (server.address() as AddressInfo).port;
+
+  // A web page in any browser tab can open a WebSocket to localhost, so only this server's own
+  // page is let in: the Origin must be the address the page was loaded from. Tools with no
+  // Origin (scripts, tests) connect as before.
+  const wss = new WebSocketServer({
+    server,
+    verifyClient: ({ origin, req }: { origin?: string; req: http.IncomingMessage }) => {
+      if (!origin) return true;
+      try { return new URL(origin).host === req.headers.host; } catch { return false; }
+    },
+  });
+  wss.on('connection', (ws, req) => {
     sockets.add(ws);
+    const local = isLoopback(req.socket.remoteAddress);
     let live: LiveSource | null = null;
-    ws.send(JSON.stringify({ type: 'hello', mode: o.mode, sessionId, now: clock() } satisfies EngineEvent));
-    ws.send(JSON.stringify({ type: 'queue', now: clock(), items: engine.queue.snapshot() } satisfies EngineEvent));
-    for (const s of engine.transcript.window(clock(), 120)) ws.send(JSON.stringify({ type: 'segment', segment: s } satisfies EngineEvent));
+    send(ws, { type: 'hello', mode, sessionId, now: clock() } satisfies EngineEvent);
+    send(ws, settingsEvent());
+    send(ws, { type: 'queue', now: clock(), items: engine.queue.snapshot() } satisfies EngineEvent);
+    for (const s of engine.transcript.window(clock(), 120)) send(ws, { type: 'segment', segment: s } satisfies EngineEvent);
     ws.on('message', (data, isBinary) => {
       if (isBinary) {
         if (!live) {
-          live = new LiveSource({
-            modelsDir: o.modelsDir,
-            sampleRate: 16000,
-            numThreads: 4,
-            clock,
-            onSegment: (seg) => void engine.addSegment(seg),
-            onStatus: (t) => engine.status(t),
-          });
-          engine.status('microphone connected');
+          try {
+            live = new LiveSource({
+              modelsDir: o.modelsDir,
+              sampleRate: 16000,
+              numThreads: 4,
+              clock,
+              onSegment: (seg) => void engine.addSegment(seg),
+              onStatus: (t) => engine.status(t),
+            });
+          } catch (e) {
+            onEvent({ type: 'error', now: engine.now, text: `the ear did not load (speech models missing? run: npm run setup): ${e instanceof Error ? e.message : String(e)}` });
+            return;
+          }
+          engine.status('audio connected');
         }
         const buf = data as Buffer;
         live.push(new Float32Array(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength)));
         return;
       }
-      let msg: { type: string; id?: string; text?: string };
+      let msg: { type: string; id?: string; text?: string; mode?: string; context?: string; values?: Record<string, unknown> };
       try {
         msg = JSON.parse(data.toString());
       } catch {
@@ -110,17 +327,30 @@ export async function serve(o: ServeOptions): Promise<void> {
       else if (msg.type === 'unpin' && msg.id) engine.unpin(msg.id);
       else if (msg.type === 'pull' && msg.id) {
         const it = engine.pull(msg.id);
-        if (it) ws.send(JSON.stringify({ type: 'item', now: clock(), item: it, change: 'pulled' } satisfies EngineEvent));
+        if (it) send(ws, { type: 'item', now: clock(), item: it, change: 'pulled' } satisfies EngineEvent);
       } else if (msg.type === 'ask' && msg.text) engine.ask(msg.text);
+      else if (msg.type === 'answer' && msg.id) void answerHere(msg.id);
       else if (msg.type === 'pause') engine.pause();
       else if (msg.type === 'resume') void engine.resume();
+      else if (msg.type === 'set' && msg.values) setSettings(msg.values, local);
       else if (msg.type === 'start') {
-        // The switch flipped on: a new listen starts from an empty queue.
+        // The switch flipped on: a new listen starts from an empty queue, in the mode that
+        // suits the source (the room decays faster than a podcast).
+        const want = msg.mode === 'room' || msg.mode === 'media' ? msg.mode : mode;
+        const ctx = typeof msg.context === 'string' && msg.context.trim() ? msg.context.trim().slice(0, 1200) : undefined;
         engine.reset();
+        if (want !== mode || ctx !== context) {
+          mode = want;
+          context = ctx;
+          engine = makeEngine();
+          applySettings();
+        }
+        broadcast({ type: 'hello', mode, sessionId, now: clock() } satisfies EngineEvent);
         engine.status('listening');
+        void checkBrain();
       } else if (msg.type === 'stop') {
         live?.flush();
-        engine.status('microphone stopped');
+        engine.status('stopped listening');
       }
     });
     ws.on('close', () => {
@@ -129,8 +359,17 @@ export async function serve(o: ServeOptions): Promise<void> {
     });
   });
 
-  await new Promise<void>((resolve) => server.listen(o.port, o.host, resolve));
-  o.log(`J-me listening at http://localhost:${o.port}  (session ${sessionId}, log ${log.file})`);
+  o.log(`J-me listening at http://localhost:${port}  (session ${sessionId}, log ${log.file})`);
+  return {
+    port,
+    close: async () => {
+      clearInterval(ticker);
+      for (const ws of sockets) ws.terminate();
+      await new Promise<void>((resolve) => wss.close(() => resolve()));
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+      await log.close();
+    },
+  };
 }
 
 function describe(ev: EngineEvent): string {

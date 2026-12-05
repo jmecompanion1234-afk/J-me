@@ -129,6 +129,32 @@ The developer install also runs full web searches.
    Drag it over the video. Closing it puts J-me back on the page.
 5. Flip the switch off when done. Flipping on again starts a fresh queue.
 
+## 2b. The desktop app (no browser at all; needs the developer install)
+
+Double-click `J-me-app.cmd` (or `npm run app`). J-me opens in its own window, with the same
+cards, strips, 📄 docs and 🌐 web pills as the extension's panel.
+
+1. Pick what to listen to: **This computer's sound** (whatever any app is playing: a video
+   player, Zoom, Teams; no share dialog), **The microphone**, or **Both** for a call where
+   you want your side heard too.
+2. Flip the switch. The small green bar beside the picker moves with what the ear hears, so
+   you can see it is listening to the right thing.
+3. The window stays on top of other windows, a fullscreen video included; 📌 releases it.
+   `Ctrl+Shift+J` shows or hides J-me from anywhere and `Ctrl+Shift+L` starts or stops
+   listening; the tray icon has the same switches. Closing the window quits J-me.
+4. ⚙ opens settings: the Ollama model, your documents folder (a normal folder dialog; the
+   files are read where they are, and "Read this folder again" picks up changes), the AI a
+   card hands off to, and the optional API key for **Answer here**. Links open in your own
+   browser.
+
+Settings and session logs live in your user profile (`%APPDATA%\J-me` on Windows), not in
+the J-me folder. The brain is Ollama on this machine; without it the calculator and the
+spoken cues still make cards, and the status line says the brain is missing. Capturing the
+computer's sound is Windows-only so far; on macOS and Linux use the microphone.
+
+`node tools/desktop_test.mjs sessions/cues.wav --docs samples/docs --shots DIR` launches the
+app with a speech file standing in for the microphone and checks that cards appear.
+
 ## 3. The phone or tablet as a second screen (developer install)
 
 The laptop listens; the phone shows the same queue live.
