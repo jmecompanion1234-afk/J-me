@@ -80,8 +80,8 @@ async function song(text: string, timeoutMs: number): Promise<TitleInfo | null> 
     ...(r.artworkUrl100 ? { art: r.artworkUrl100.replace('100x100bb', '300x300bb') } : {}),
     ...(!album && r.previewUrl ? { preview: r.previewUrl } : {}),
     links: [
-      ...(page ? [{ label: 'Apple Music', url: page }] : []),
-      { label: 'Spotify', url: `https://open.spotify.com/search/${q(`${name} ${artist}`)}` },
+      { label: 'Spotify', url: `https://open.spotify.com/search/${q(`${name} ${artist}`)}`, own: true },
+      ...(page ? [{ label: 'Apple Music', url: page, own: true }] : []),
       { label: 'YouTube', url: youtube(`${name} ${artist}`) },
     ],
     source: 'itunes',

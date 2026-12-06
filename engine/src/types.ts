@@ -35,8 +35,9 @@ export interface TitleInfo {
   /** a 30-second sample of the song */
   preview?: string;
   cast?: string[];
-  /** where to hear or watch it */
-  links: { label: string; url: string }[];
+  /** where to hear or watch it. `own`: a service the person is signed in to (Spotify, Apple
+   *  Music), so the link goes to their own browser, which hands it to the app when there is one. */
+  links: { label: string; url: string; own?: boolean }[];
   source: string;
 }
 
