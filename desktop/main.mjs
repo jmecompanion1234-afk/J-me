@@ -3,7 +3,7 @@
 // same one `npm start` runs, in a process of its own (desktop/host.ts); the window is its page.
 //
 //   npm run app
-import { app, BrowserWindow, Menu, Tray, desktopCapturer, dialog, globalShortcut, ipcMain, nativeImage, session, shell, utilityProcess } from 'electron';
+import { app, BrowserWindow, Menu, Tray, WebContentsView, screen, desktopCapturer, dialog, globalShortcut, ipcMain, nativeImage, session, shell, utilityProcess } from 'electron';
 import path from 'node:path';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -28,7 +28,7 @@ let host = null;
 let origin = '';
 let listening = false;
 let quitting = false;
-let state = { onTop: true, bounds: null };
+let state = { onTop: true, bounds: null, links: 'inside' };
 try { state = { ...state, ...JSON.parse(readFileSync(WINDOW_FILE, 'utf8')) }; } catch {}
 const saveState = () => { try { writeFileSync(WINDOW_FILE, JSON.stringify(state)); } catch {} };
 
@@ -73,6 +73,96 @@ function setOnTop(on) {
   buildTray();
 }
 
+// ---- the reader: a card's link shown beside the cards, in the same window ----
+// The window widens to make room (towards the middle of the screen, so the cards stay where
+// they are) and goes back when the page is closed. The page runs apart from J-me: its own
+// session, no access to the shell, the microphone or the computer's sound.
+const READER_PARTITION = 'persist:jme-reader';
+const web = (url) => typeof url === 'string' && /^https?:\/\//i.test(url);
+let reader = null;
+
+function sendReader() {
+  if (!win || win.isDestroyed()) return;
+  if (!reader) { win.webContents.send('jme:reader', { open: false }); return; }
+  const wc = reader.view.webContents;
+  win.webContents.send('jme:reader', {
+    open: true, side: reader.side, panelW: reader.panelW, url: wc.getURL() || reader.url, title: wc.getTitle(),
+    canBack: wc.navigationHistory.canGoBack(), canForward: wc.navigationHistory.canGoForward(), loading: wc.isLoading(),
+  });
+}
+
+function placeReader() {
+  if (!reader || !win) return;
+  if (reader.full) { const [w, h] = win.getContentSize(); reader.view.setBounds({ x: 0, y: 0, width: w, height: h }); }
+  else if (reader.hole) reader.view.setBounds(reader.hole);
+}
+
+function openReader(url) {
+  if (!win || !web(url) || ours(url)) return;
+  if (!reader) {
+    const view = new WebContentsView({ webPreferences: { partition: READER_PARTITION, sandbox: true, contextIsolation: true, nodeIntegration: false } });
+    const wc = view.webContents;
+    // Some sites turn away anything that does not look like a plain browser.
+    wc.setUserAgent(wc.getUserAgent().replace(/\s(Electron|J-me|j-me)\/\S+/g, ''));
+    wc.setWindowOpenHandler(({ url: u }) => { if (web(u) && !ours(u)) void wc.loadURL(u).catch(() => {}); return { action: 'deny' }; });
+    const stay = (e, u) => { if (!web(u) || ours(u)) e.preventDefault(); };
+    wc.on('will-navigate', stay);
+    wc.on('will-redirect', stay);
+    for (const ev of ['did-navigate', 'did-navigate-in-page', 'page-title-updated', 'did-start-loading', 'did-stop-loading']) wc.on(ev, sendReader);
+    wc.on('enter-html-full-screen', () => { if (reader) { reader.full = true; placeReader(); } });
+    wc.on('leave-html-full-screen', () => { if (reader) { reader.full = false; placeReader(); } });
+
+    const fixed = win.isMaximized() || win.isFullScreen();
+    const b = win.getBounds();
+    const area = screen.getDisplayMatching(b).workArea;
+    let panelW = win.getContentBounds().width;
+    let side = 'right';
+    if (fixed) panelW = Math.min(panelW, Math.max(320, Math.round(b.width / 3)));
+    else {
+      const readerW = Math.max(380, Math.min(920, area.width - b.width));
+      side = b.x + b.width / 2 > area.x + area.width / 2 ? 'left' : 'right';
+      const width = Math.min(b.width + readerW, area.width);
+      const x = Math.max(area.x, Math.min(side === 'left' ? b.x - readerW : b.x, area.x + area.width - width));
+      win.setBounds({ x, y: b.y, width, height: b.height });
+    }
+    const wide = win.getBounds();
+    win.contentView.addChildView(view);
+    view.setBounds({ x: 0, y: 0, width: 0, height: 0 });
+    reader = { view, side, panelW, url, hole: null, full: false, fixed, before: b, wide };
+  }
+  reader.url = url;
+  void reader.view.webContents.loadURL(url).catch(() => {});
+  sendReader();
+  win.show();
+}
+
+function closeReader() {
+  if (!reader) return;
+  const { view, side, fixed, before, wide } = reader;
+  reader = null;
+  if (win && !win.isDestroyed()) {
+    win.contentView.removeChildView(view);
+    if (!fixed && !win.isMaximized() && !win.isFullScreen()) {
+      // Back exactly where it was; or, if the window was moved or resized meanwhile, the cards
+      // go back to the width they had, where they are now.
+      const c = win.getBounds();
+      const untouched = c.x === wide.x && c.y === wide.y && c.width === wide.width && c.height === wide.height;
+      win.setBounds(untouched ? before : { x: side === 'left' ? c.x + c.width - before.width : c.x, y: c.y, width: before.width, height: c.height });
+      state.bounds = win.getBounds();
+      saveState();
+    }
+  }
+  view.webContents.close();
+  sendReader();
+}
+
+/** A link from a card. A hand-off to the person's AI goes to their browser, where they are signed in. */
+function openLink(url, kind) {
+  if (!web(url) || ours(url)) return;
+  if (kind === 'ai' || state.links === 'browser') void shell.openExternal(url);
+  else openReader(url);
+}
+
 function buildTray() {
   if (!tray) return;
   tray.setToolTip(listening ? 'J-me: listening' : 'J-me');
@@ -107,6 +197,13 @@ async function main() {
     );
   });
 
+  // The reader's pages get nothing but fullscreen (for a video), and a download goes to the
+  // person's browser, which knows where they keep their files.
+  const rses = session.fromPartition(READER_PARTITION);
+  rses.setPermissionRequestHandler((_wc, permission, cb) => cb(permission === 'fullscreen'));
+  rses.setPermissionCheckHandler((_wc, permission) => permission === 'fullscreen');
+  rses.on('will-download', (e, item) => { e.preventDefault(); const u = item.getURL(); if (web(u)) void shell.openExternal(u); });
+
   const b = state.bounds;
   win = new BrowserWindow({
     width: b?.width ?? 430,
@@ -124,21 +221,23 @@ async function main() {
   win.setMenuBarVisibility(false);
   if (state.onTop) win.setAlwaysOnTop(true, 'screen-saver');
   win.once('ready-to-show', () => win.show());
-  // Links leave for the person's own browser; the window only ever shows J-me.
+  // The window's own page only ever shows J-me: a link goes to the reader beside the cards, or
+  // to the person's own browser.
   win.webContents.setWindowOpenHandler(({ url }) => {
-    if (/^https?:\/\//.test(url)) void shell.openExternal(url);
+    openLink(url, 'reader');
     return { action: 'deny' };
   });
   win.webContents.on('will-navigate', (e, url) => {
     if (ours(url)) return;
     e.preventDefault();
-    if (/^https?:\/\//.test(url)) void shell.openExternal(url);
+    openLink(url, 'reader');
   });
-  const remember = () => { if (win && !win.isMinimized() && !win.isFullScreen()) { state.bounds = win.getBounds(); saveState(); } };
+  // (with the reader open the window is wider than it should come back as)
+  const remember = () => { if (win && !reader && !win.isMinimized() && !win.isFullScreen()) { state.bounds = win.getBounds(); saveState(); } };
   win.on('resized', remember);
   win.on('moved', remember);
   // Closing the window ends J-me: a listening tool should not keep running out of sight.
-  win.on('closed', () => { win = null; app.quit(); });
+  win.on('closed', () => { win = null; reader = null; app.quit(); });
   await win.loadURL(origin + '/');
 
   tray = new Tray(nativeImage.createFromPath(ICON).resize({ width: 16, height: 16 }));
@@ -155,8 +254,28 @@ ipcMain.handle('jme:pick-folder', async (e) => {
   const r = await dialog.showOpenDialog(win, { title: 'Choose the folder of your documents', properties: ['openDirectory'] });
   return r.canceled || !r.filePaths[0] ? '' : r.filePaths[0];
 });
-ipcMain.handle('jme:get-window', (e) => (fromOurs(e) ? { onTop: state.onTop, hotkeys: { show: 'Ctrl+Shift+J', listen: 'Ctrl+Shift+L' } } : null));
+ipcMain.handle('jme:get-window', (e) => (fromOurs(e) ? { onTop: state.onTop, links: state.links, hotkeys: { show: 'Ctrl+Shift+J', listen: 'Ctrl+Shift+L' } } : null));
 ipcMain.handle('jme:set-on-top', (e, on) => { if (fromOurs(e)) setOnTop(on); return state.onTop; });
+ipcMain.handle('jme:set-links', (e, where) => {
+  if (fromOurs(e) && (where === 'inside' || where === 'browser')) { state.links = where; saveState(); if (where === 'browser') closeReader(); }
+  return state.links;
+});
+ipcMain.on('jme:open-link', (e, url, kind) => { if (fromOurs(e)) openLink(url, kind); });
+ipcMain.on('jme:reader-bounds', (e, rect) => {
+  if (!fromOurs(e) || !reader || !rect) return;
+  const n = (v) => Math.max(0, Math.round(Number(v) || 0));
+  reader.hole = { x: n(rect.x), y: n(rect.y), width: n(rect.width), height: n(rect.height) };
+  placeReader();
+});
+ipcMain.on('jme:reader-do', (e, what) => {
+  if (!fromOurs(e) || !reader) return;
+  const wc = reader.view.webContents;
+  if (what === 'back') { if (wc.navigationHistory.canGoBack()) wc.navigationHistory.goBack(); }
+  else if (what === 'forward') { if (wc.navigationHistory.canGoForward()) wc.navigationHistory.goForward(); }
+  else if (what === 'reload') wc.reload();
+  else if (what === 'external') { const u = wc.getURL() || reader.url; if (web(u)) void shell.openExternal(u); }
+  else if (what === 'close') closeReader();
+});
 ipcMain.on('jme:listening', (e, on) => { if (fromOurs(e)) { listening = !!on; buildTray(); } });
 
 if (!app.requestSingleInstanceLock()) {

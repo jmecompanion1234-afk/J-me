@@ -87,8 +87,9 @@ Then:
   tray icon. Flip the switch and it listens to **this computer's sound** (any app: a video
   player, Zoom, Teams, a game) with no share dialog, to the **microphone**, or to **both** for
   a call. `Ctrl+Shift+J` shows or hides it from anywhere, `Ctrl+Shift+L` starts or stops
-  listening. Settings (⚙) hold the brain's model, your documents folder, the hand-off AI and
-  the optional API key. Capturing the computer's sound works on Windows so far; the
+  listening. A card's link opens inside J-me, beside the cards, in a small built-in reader (or
+  in your own browser, if you prefer). Settings (⚙) hold the brain, your documents folder (PDF
+  and Word files too), the hand-off AI and the optional API key. Capturing the computer's sound works on Windows so far; the
   microphone works everywhere.
 - **Windows, in a browser tab:** double-click `J-me.cmd` (`J-me-shared.cmd` also lets a phone on the same Wi-Fi open the page).
 - **macOS / Linux:** `./jme.sh` (`./jme.sh --shared` for the phone).
@@ -109,7 +110,8 @@ first time it runs, with the progress on the status line. The brain is Ollama wh
 running on the machine; when it is not, settings (⚙) offer the **built-in brain**: the same
 Qwen 2.5 model run inside J-me by llama.cpp (node-llama-cpp, on the GPU through Vulkan), a
 one-time download of 4.7 GB (7B, with 6 GB or more of GPU memory) or 1.9 GB (3B). So the
-installed app needs nothing else. The installer is not code-signed, so Windows SmartScreen warns on first run
+installed app needs nothing else, and its first run opens on a welcome screen that shows both
+downloads and offers the brain with one button. The installer is not code-signed, so Windows SmartScreen warns on first run
 ("More info", then "Run anyway"). `node tools/desktop_test.mjs FILE.wav --exe
 dist/win-unpacked/J-me.exe` tests the built app from an empty data folder.
 

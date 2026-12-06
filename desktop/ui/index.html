@@ -8,7 +8,36 @@
 <link rel="icon" href="icon.png">
 <style>
   html, body { margin: 0; height: 100%; background: #0f1115; color: #e8e8ec; font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-  body { display: flex; flex-direction: column; height: 100dvh; }
+  body { display: flex; height: 100dvh; }
+  #main { flex: 1; min-width: 0; display: flex; flex-direction: column; position: relative; }
+  /* the reader: a web page beside the cards. The page itself is drawn by the app over #readerhole. */
+  #reader { display: none; flex: 1; min-width: 0; flex-direction: column; border-left: 1px solid #262a33; }
+  body.reading #main { flex: 0 0 var(--panel-w, 430px); }
+  body.reading #reader { display: flex; }
+  body.reading.reader-left #reader { order: -1; border-left: 0; border-right: 1px solid #262a33; }
+  #readerbar { display: flex; align-items: center; gap: 4px; padding: 7px 8px; border-bottom: 1px solid #262a33; }
+  #readerbar .ic:disabled { opacity: .35; cursor: default; }
+  #readertitle { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 12px; color: #8a8f9c; padding: 0 4px; }
+  #readertitle b { color: #e8e8ec; font-weight: 600; }
+  #readerhole { flex: 1; min-height: 0; background: #fff; }
+  #welcome { position: absolute; inset: 0; background: #0f1115; overflow: auto; padding: 18px 16px 24px; z-index: 9; }
+  #welcome[hidden] { display: none; }
+  #welcome h1 { font-size: 19px; margin: 0 0 6px; }
+  #welcome .lead { color: #b9bdc8; margin: 0 0 14px; }
+  #welcome ol { list-style: none; margin: 0 0 14px; padding: 0; counter-reset: step; }
+  #welcome li { counter-increment: step; border: 1px solid #262a33; border-radius: 10px; background: #171a21; padding: 10px 12px 10px 42px; margin-bottom: 8px; position: relative; }
+  #welcome li::before { content: counter(step); position: absolute; left: 12px; top: 10px; width: 20px; height: 20px; border-radius: 50%; background: #262a33; color: #e8e8ec; font-size: 12px; font-weight: 600; display: grid; place-items: center; }
+  #welcome li.done::before { content: "✓"; background: #7bd88f; color: #111; }
+  #welcome li p { margin: 3px 0 0; color: #8a8f9c; font-size: 12.5px; }
+  #welcome .st { font-size: 12px; margin-left: 6px; }
+  #welcome .bar { height: 6px; border-radius: 3px; background: #262a33; overflow: hidden; margin-top: 8px; }
+  #welcome .bar[hidden] { display: none; }
+  #welcome .bar i { display: block; height: 100%; width: 0; background: #f2b84b; transition: width .3s; }
+  #welcome button.b, #welcome button.link { font: inherit; font-size: 13px; cursor: pointer; }
+  #welcome button.b { background: #f2b84b; color: #111; border: 0; border-radius: 6px; padding: 7px 12px; font-weight: 600; margin-top: 8px; }
+  #welcome button.b[hidden] { display: none; }
+  #welcome button.link { all: unset; cursor: pointer; color: #6ea8fe; text-decoration: underline; font-size: 12.5px; }
+  #welcome .foot { color: #8a8f9c; font-size: 12px; margin-top: 10px; }
   .src { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-bottom: 1px solid #262a33; }
   .sw { display: flex; align-items: center; cursor: pointer; }
   .sw input { appearance: none; width: 40px; height: 22px; border-radius: 11px; background: #262a33; position: relative; cursor: pointer; margin: 0; transition: background .2s; }
@@ -26,7 +55,7 @@
   #note { display: none; padding: 6px 10px; font-size: 12px; color: #f2b84b; border-bottom: 1px solid #262a33; }
   #note.on { display: block; }
   #jme-root { flex: 1; min-height: 0; }
-  #settings { position: fixed; inset: 0; background: #0f1115; overflow: auto; padding: 12px 14px 24px; z-index: 10; }
+  #settings { position: absolute; inset: 0; background: #0f1115; overflow: auto; padding: 12px 14px 24px; z-index: 10; }
   #settings[hidden] { display: none; }
   #settings header { display: flex; align-items: center; margin-bottom: 10px; }
   #settings h1 { font-size: 16px; margin: 0; flex: 1; }
@@ -46,6 +75,7 @@
 </style>
 </head>
 <body>
+<div id="main">
   <div class="src">
     <label class="sw" title="Listen"><input type="checkbox" id="listen" role="switch" aria-label="Listen"></label>
     <select id="source" title="What to listen to">
@@ -75,7 +105,7 @@
 
     <section>
       <h2>Your documents</h2>
-      <p>A folder of your own files (notes, minutes, contracts, specs: .md, .txt). Every card searches them before the web. They are read on this machine and stay on it.</p>
+      <p>A folder of your own files (notes, minutes, contracts, specs: PDF, Word .docx, text, markdown, HTML, CSV). Every card searches them before the web. They are read on this machine and stay on it.</p>
       <div class="row"><input type="text" id="docsdir" placeholder="No folder chosen" spellcheck="false"><button class="b desk" id="docspick">Choose…</button></div>
       <div class="row" style="margin-top:6px"><button class="b ghost" id="docsuse">Read this folder again</button><button class="b ghost" id="docsforget">Forget it</button></div>
       <p id="docsstate"></p>
@@ -102,9 +132,47 @@
     <section class="desk">
       <h2>The window</h2>
       <label><input type="checkbox" id="ontopbox"> Stay on top of other windows (a fullscreen video too)</label>
-      <p><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>J</kbd> shows or hides J-me from anywhere. <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>L</kbd> starts or stops listening. Links open in your own browser.</p>
+      <p><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>J</kbd> shows or hides J-me from anywhere. <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>L</kbd> starts or stops listening.</p>
+      <label class="f">A card's links open
+        <select id="linkspref"><option value="inside">Inside J-me, beside the cards</option><option value="browser">In my own browser</option></select>
+      </label>
+      <p>Inside J-me the window widens to show the page next to the cards, and closes back when you are done. <b>Ask ChatGPT</b> (or Claude, or Perplexity) always opens in your own browser, where you are signed in.</p>
     </section>
   </div>
+
+  <div id="welcome" hidden>
+    <h1>Welcome to J-me</h1>
+    <p class="lead">J-me listens to a video, a call or the room, and keeps ready the searches and questions the talk is about to need. What it hears stays on this computer.</p>
+    <ol>
+      <li id="w-ear"><b>The ear</b><span class="st"></span>
+        <p id="w-eartext">Speech recognition, about 250 MB. It downloads by itself, once.</p>
+        <div class="bar" hidden><i></i></div>
+      </li>
+      <li id="w-brain"><b>The brain</b><span class="st"></span>
+        <p id="w-braintext">Looking at this computer…</p>
+        <div class="bar" hidden><i></i></div>
+        <button class="b" id="w-get" hidden></button>
+      </li>
+      <li><b>Listen</b>
+        <p>At the top of the window, pick what to listen to (this computer's sound, the microphone, or both for a call) and flip the switch. Cards appear a few seconds behind the talk. Tap a card for its links; star it to keep it.</p>
+      </li>
+    </ol>
+    <button class="b" id="w-done">Start using J-me</button>
+    <p class="foot" id="w-foot"></p>
+  </div>
+</div>
+
+<div id="reader">
+  <div id="readerbar">
+    <button class="ic" id="rback" title="Back" aria-label="Back">←</button>
+    <button class="ic" id="rfwd" title="Forward" aria-label="Forward">→</button>
+    <button class="ic" id="rreload" title="Load the page again" aria-label="Reload">⟳</button>
+    <span id="readertitle"></span>
+    <button class="ic" id="rout" title="Open this page in my own browser" aria-label="Open in my browser">↗</button>
+    <button class="ic" id="rclose" title="Close the page" aria-label="Close the page">×</button>
+  </div>
+  <div id="readerhole"></div>
+</div>
 
   <script src="shim.js"></script>
   <script src="overlay.js"></script>

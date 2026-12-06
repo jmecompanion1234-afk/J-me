@@ -57,11 +57,13 @@ export interface Settings {
   docsDir?: string;
   /** "Answer here": a frontier model with the person's own key */
   frontier?: FrontierSettings | null;
+  /** the first-run screen has been seen and closed */
+  welcomed?: boolean;
 }
 /** Any screen may flip these; the rest only the machine itself (a phone on the Wi-Fi must not
  *  point J-me at a folder or read a key). */
 const OPEN_KEYS = new Set(['aiService', 'searchDocs', 'searchWeb']);
-const LOCAL_KEYS = new Set(['brain', 'model', 'docsDir', 'frontier']);
+const LOCAL_KEYS = new Set(['brain', 'model', 'docsDir', 'frontier', 'welcomed']);
 /** A stored API key never goes back to a screen; this stands in for it. */
 const KEY_MASK = '••••••••';
 
@@ -121,16 +123,25 @@ export async function serve(o: ServeOptions): Promise<Served> {
     }
   };
 
+  // the ear's models: there already, or fetched once by the installed app on first run
+  let earOk = !o.fetchModels || haveSpeechModels(o.modelsDir);
+  let earFailed = false;
+
   let docs: LocalDocs | undefined;
-  let docsInfo: { dir: string; files: number; chunks: number } | null = null;
+  let docsInfo: { dir: string; files: number; chunks: number; unread: number; reading?: boolean } | null = null;
+  let docsLoad = 0;
   async function loadDocs(): Promise<void> {
+    const mine = ++docsLoad;
     docs = undefined;
     docsInfo = null;
     if (settings.docsDir) {
       const d = new LocalDocs(settings.docsDir);
+      docsInfo = { dir: settings.docsDir, files: 0, chunks: 0, unread: 0, reading: true };
       const chunks = await d.index();
+      // a newer choice of folder was made while this one was being read
+      if (mine !== docsLoad) return;
       docs = d;
-      docsInfo = { dir: settings.docsDir, files: d.names().length, chunks };
+      docsInfo = { dir: settings.docsDir, files: d.names().length, chunks, unread: d.unread.length };
       o.log(`local docs: ${chunks} chunks indexed from ${settings.docsDir}`);
     }
     applySettings();
@@ -146,8 +157,10 @@ export async function serve(o: ServeOptions): Promise<Served> {
       searchWeb: settings.searchWeb !== false,
       docsDir: settings.docsDir ?? '',
       docsInfo,
+      welcomed: !!settings.welcomed,
+      ear: earOk ? 'ready' : earFailed ? 'failed' : 'getting',
       brain: settings.brain ?? 'auto',
-      brainInfo: { builtin: !!o.localBrainDir, downloaded: o.localBrainDir ? (downloadedModel(o.localBrainDir)?.name ?? null) : null, downloading: brainDownload, active: brainName, note: brainNote },
+      brainInfo: { builtin: !!o.localBrainDir, downloaded: o.localBrainDir ? (downloadedModel(o.localBrainDir)?.name ?? null) : null, downloading: brainDownload, active: brainName, note: brainNote, checked: brainChecked },
       frontier: settings.frontier ? { ...settings.frontier, key: settings.frontier.key ? KEY_MASK : '' } : null,
     },
   });
@@ -156,6 +169,8 @@ export async function serve(o: ServeOptions): Promise<Served> {
   let mode = o.mode;
   let context: string | undefined;
   const onEvent = (ev: EngineEvent) => {
+    // With no brain the status line has already said so; the same failure every 15 seconds adds nothing.
+    if (ev.type === 'error' && brainChecked && !brainName && ev.text.startsWith('anticipator:')) return;
     if (o.logQueue !== false || ev.type !== 'queue') log.write(ev);
     if (ev.type !== 'queue') o.log(describe(ev));
     broadcast(ev);
@@ -171,6 +186,8 @@ export async function serve(o: ServeOptions): Promise<Served> {
   let brainName = '';
   /** why the brain in use is not the built-in one that was asked for; '' when it is as asked */
   let brainNote = '';
+  /** the first look for a brain is over: until then "none" only means "not looked yet" */
+  let brainChecked = false;
   /** 0..1 while the built-in brain's model is downloading */
   let brainDownload: number | null = null;
   function applySettings(): void {
@@ -180,7 +197,8 @@ export async function serve(o: ServeOptions): Promise<Served> {
     if (settings.model) engine.anticipator.opts.model = settings.model;
   }
   applySettings();
-  await loadDocs().catch((e) => o.log(`  ! documents: ${e instanceof Error ? e.message : String(e)}`));
+  // The folder is read while the window opens: a shelf of PDFs takes a while.
+  void loadDocs().then(() => broadcast(settingsEvent()), (e) => o.log(`  ! documents: ${e instanceof Error ? e.message : String(e)}`));
   const ticker = setInterval(() => engine.tick(clock()), 1000);
   ticker.unref();
 
@@ -190,7 +208,7 @@ export async function serve(o: ServeOptions): Promise<Served> {
     const a = engine.anticipator.opts;
     const pref = settings.brain ?? 'auto';
     const dir = o.localBrainDir;
-    const was = `${brainName}|${brainNote}`;
+    const was = `${brainName}|${brainNote}|${brainChecked}`;
     const useOllama = (models: string[]) => {
       activeChat = undefined;
       a.chat = undefined;
@@ -243,7 +261,8 @@ export async function serve(o: ServeOptions): Promise<Served> {
       if (downloaded) onEvent({ type: 'error', now: engine.now, text: `no brain: ${why}. The calculator and spoken cues still work.` });
       else if (brainDownload === null) onEvent({ type: 'error', now: engine.now, text: 'no brain yet: open settings (⚙) and get the built-in brain, or start Ollama. The calculator and spoken cues still work.' });
     } finally {
-      if (`${brainName}|${brainNote}` !== was) broadcast(settingsEvent());
+      brainChecked = true;
+      if (`${brainName}|${brainNote}|${brainChecked}` !== was) broadcast(settingsEvent());
     }
   }
 
@@ -276,6 +295,7 @@ export async function serve(o: ServeOptions): Promise<Served> {
       else if ((k === 'searchDocs' || k === 'searchWeb') && typeof v === 'boolean') settings[k] = v;
       else if (k === 'model' && typeof v === 'string' && v.trim()) { settings.model = v.trim(); recheckBrain = true; }
       else if (k === 'brain' && (v === 'auto' || v === 'ollama' || v === 'builtin')) { settings.brain = v; recheckBrain = true; }
+      else if (k === 'welcomed' && typeof v === 'boolean') settings.welcomed = v;
       else if (k === 'docsDir' && typeof v === 'string') { settings.docsDir = v.trim() || undefined; reloadDocs = true; }
       else if (k === 'frontier') {
         const f = v as FrontierSettings | null;
@@ -297,7 +317,7 @@ export async function serve(o: ServeOptions): Promise<Served> {
       const on = [engine.opts.docs ? `your documents (${docsInfo?.files ?? 0} files)` : '', engine.opts.fetchWeb ? 'the web' : ''].filter(Boolean);
       engine.status(`searching: ${on.join(' + ') || 'nothing, both switches off'}`);
     };
-    if (reloadDocs) loadDocs().then(done, (e) => { onEvent({ type: 'error', now: engine.now, text: `documents: ${e instanceof Error ? e.message : String(e)}` }); done(); });
+    if (reloadDocs) { const reading = loadDocs(); broadcast(settingsEvent()); reading.then(done, (e) => { onEvent({ type: 'error', now: engine.now, text: `documents: ${e instanceof Error ? e.message : String(e)}` }); done(); }); }
     else done();
   }
 
@@ -321,13 +341,13 @@ export async function serve(o: ServeOptions): Promise<Served> {
   }
 
   // ---- the ear's models: fetched once by the installed app, on first run ----
-  let earOk = !o.fetchModels || haveSpeechModels(o.modelsDir);
   let earLoading: Promise<void> | null = null;
   function ensureEar(): void {
     if (earOk || earLoading) return;
+    if (earFailed) { earFailed = false; broadcast(settingsEvent()); }
     earLoading = ensureSpeechModels(o.modelsDir, (t) => engine.status(t)).then(
-      () => { earOk = true; engine.status('speech models ready'); },
-      (e) => { earLoading = null; onEvent({ type: 'error', now: engine.now, text: `${e instanceof Error ? e.message : String(e)}. Check the connection, then switch listening off and on.` }); },
+      () => { earOk = true; engine.status('speech models ready'); broadcast(settingsEvent()); },
+      (e) => { earLoading = null; earFailed = true; broadcast(settingsEvent()); onEvent({ type: 'error', now: engine.now, text: `${e instanceof Error ? e.message : String(e)}. Check the connection, then switch listening off and on.` }); },
     );
   }
 
@@ -433,6 +453,7 @@ export async function serve(o: ServeOptions): Promise<Served> {
       else if (msg.type === 'resume') void engine.resume();
       else if (msg.type === 'set' && msg.values) setSettings(msg.values, local);
       else if (msg.type === 'brain-get' && local) getBrain();
+      else if (msg.type === 'ear-get' && local) ensureEar();
       else if (msg.type === 'start') {
         // The switch flipped on: a new listen starts from an empty queue, in the mode that
         // suits the source (the room decays faster than a podcast).

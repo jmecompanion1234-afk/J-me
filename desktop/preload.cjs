@@ -13,4 +13,20 @@ contextBridge.exposeInMainWorld('jmeDesktop', {
   onWindow: (f) => ipcRenderer.on('jme:window', (_e, w) => f(w)),
   /** Tell the shell whether J-me is listening (the tray shows it). */
   listening: (on) => ipcRenderer.send('jme:listening', !!on),
+  /** Where a card's links open: 'inside' (the reader beside the cards) or 'browser'. */
+  setLinks: (where) => ipcRenderer.invoke('jme:set-links', where),
+  /** Open a link. kind 'ai' (a hand-off to the person's own AI) always goes to their browser. */
+  openLink: (url, kind) => ipcRenderer.send('jme:open-link', String(url), kind === 'ai' ? 'ai' : 'reader'),
+  /** The reader: the web page shown beside the cards. */
+  reader: {
+    /** { open, side, panelW, url, title, canBack, canForward, loading } */
+    onState: (f) => ipcRenderer.on('jme:reader', (_e, s) => f(s)),
+    /** where on the page the web page is drawn: { x, y, width, height } */
+    bounds: (rect) => ipcRenderer.send('jme:reader-bounds', rect),
+    back: () => ipcRenderer.send('jme:reader-do', 'back'),
+    forward: () => ipcRenderer.send('jme:reader-do', 'forward'),
+    reload: () => ipcRenderer.send('jme:reader-do', 'reload'),
+    external: () => ipcRenderer.send('jme:reader-do', 'external'),
+    close: () => ipcRenderer.send('jme:reader-do', 'close'),
+  },
 });

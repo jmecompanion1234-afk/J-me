@@ -99,9 +99,11 @@ window.jmeToggleListen = () => { if (busy) return; listenEl.checked = !listenEl.
 
 // ---- stay on top ----
 const ontopBtn = $('ontop'), ontopBox = $('ontopbox');
+const linksEl = $('linkspref');
 const showOnTop = (on) => { ontopBtn.classList.toggle('on', on); ontopBox.checked = on; ontopBtn.title = on ? 'Staying on top of other windows (click to release)' : 'Stay on top of other windows'; };
 if (desk) {
-  desk.getWindow().then((w) => w && showOnTop(w.onTop));
+  desk.getWindow().then((w) => { if (w) { showOnTop(w.onTop); linksEl.value = w.links || 'inside'; } });
+  linksEl.onchange = async () => { linksEl.value = await desk.setLinks(linksEl.value); };
   desk.onWindow((w) => showOnTop(!!w.onTop));
   ontopBtn.onclick = async () => showOnTop(await desk.setOnTop(!ontopBtn.classList.contains('on')));
   ontopBox.onchange = async () => showOnTop(await desk.setOnTop(ontopBox.checked));
@@ -157,8 +159,9 @@ function showSettings(v) {
   if (document.activeElement !== $('docsdir')) $('docsdir').value = v.docsDir || '';
   const d = v.docsInfo;
   $('docsstate').innerHTML = !v.docsDir ? 'No folder chosen.' : d && d.chunks
-    ? `<span class="ok">${d.files} file${d.files === 1 ? '' : 's'}, ${d.chunks} paragraphs on hand.</span>${v.searchDocs === false ? ' The 📄 docs switch is off.' : ''}`
-    : '<span class="bad">Nothing readable in that folder (.md and .txt files are read).</span>';
+    ? `<span class="ok">${d.files} file${d.files === 1 ? '' : 's'}, ${d.chunks} paragraphs on hand.</span>${d.unread ? ` ${d.unread} file${d.unread === 1 ? '' : 's'} gave no text (a scanned PDF has none).` : ''}${v.searchDocs === false ? ' The 📄 docs switch is off.' : ''}`
+    : d && d.reading ? 'Reading the folder…'
+    : '<span class="bad">Nothing readable in that folder (PDF, Word .docx, text, markdown, HTML and CSV files are read).</span>';
   const f = v.frontier;
   const typing = [$('fkey'), $('fmodel'), $('furl')].includes(document.activeElement);
   if (!typing) {
@@ -170,7 +173,7 @@ function showSettings(v) {
   $('furlrow').style.display = $('fprov').value === 'custom' ? '' : 'none';
   $('fmodel').placeholder = DEFAULT_MODEL[$('fprov').value] || 'default for the provider';
 }
-jme.on((ev) => { if (ev.type === 'settings') { showSettings(ev.values || {}); if (!setEl.hidden) renderBrain(); } });
+jme.on((ev) => { if (ev.type === 'settings') { showSettings(ev.values || {}); if (!setEl.hidden) renderBrain(); renderWelcome(); } });
 
 for (const r of document.querySelectorAll('input[name=ai]')) r.onchange = () => jme.set({ aiService: r.value });
 const setDocs = (dir) => jme.set({ docsDir: dir });
@@ -187,6 +190,97 @@ const saveFrontier = () => {
 };
 for (const id of ['fprov', 'fkey', 'fmodel', 'furl']) $(id).onchange = saveFrontier;
 
-$('gear').onclick = () => { setEl.hidden = false; showSettings(jme.settings); showBrain(); $('closeset').focus(); };
+$('gear').onclick = () => { setEl.hidden = false; showSettings(jme.settings); renderBrain(); showBrain(); $('closeset').focus(); };
 $('closeset').onclick = () => { setEl.hidden = true; $('gear').focus(); };
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !setEl.hidden) $('closeset').click(); });
+
+// ---- the first run: what J-me needs before it is useful, on one screen ----
+// Shown once, when the ear or the brain is not there yet (a fresh install with no Ollama).
+// Both downloads carry on if it is closed.
+const welEl = $('welcome');
+let welcomeDecided = false, earPct = null, brainErr = '';
+function renderWelcome() {
+  const v = jme.settings, info = v.brainInfo || {};
+  if (!welcomeDecided) {
+    if (!('welcomed' in v)) return;
+    // A missing ear is known at once; "no brain" means nothing until the engine has looked once.
+    const earMissing = !v.welcomed && v.ear !== 'ready';
+    if (!earMissing && !info.checked) return;
+    welcomeDecided = true;
+    const needed = earMissing || (!v.welcomed && info.builtin && !info.active);
+    if (!needed) { if (!v.welcomed) jme.set({ welcomed: true }); return; }
+    welEl.hidden = false;
+    showBrain().then(renderWelcome);
+  }
+  if (welEl.hidden) return;
+  const step = (id, done, st, cls) => { const li = $(id); li.classList.toggle('done', done); const s = li.querySelector('.st'); s.textContent = st; s.className = 'st ' + (cls || ''); };
+  const bar = (id, f) => { const b = $(id).querySelector('.bar'); b.hidden = f == null; if (f != null) b.firstElementChild.style.width = Math.round(f * 100) + '%'; };
+
+  const ear = v.ear || 'ready';
+  step('w-ear', ear === 'ready', ear === 'ready' ? 'ready' : ear === 'failed' ? 'did not download' : earPct != null ? 'downloading: ' + earPct + '%' : 'downloading…', ear === 'ready' ? 'ok' : ear === 'failed' ? 'bad' : '');
+  bar('w-ear', ear === 'getting' ? (earPct || 0) / 100 : null);
+  $('w-eartext').innerHTML = ear === 'failed' ? 'The speech models did not arrive. Check the connection, then <button class="link" id="w-earretry">try again</button>.' : 'Speech recognition, about 250 MB. It downloads by itself, once.';
+  const retry = $('w-earretry');
+  if (retry) retry.onclick = () => { earPct = null; jme.send({ type: 'ear-get' }); };
+
+  const b = brainApi, get = $('w-get');
+  const getting = info.downloading != null;
+  let text = '', showGet = false;
+  if (info.active) text = 'In use: ' + info.active + '.';
+  else if (getting) text = 'Downloading the brain, once. You can start meanwhile: the calculator and the spoken cues work already, and the brain joins in when it arrives.';
+  else if (info.downloaded) text = 'On this computer: ' + info.downloaded + '. Loading it…';
+  else if (!b) text = 'Looking at this computer…';
+  else if (b.suitable) {
+    text = 'The brain is a language model that reads the talk and decides what is worth pulling up. For this computer: ' + b.suitable.name.replace(' (built in)', '') + ', a ' + b.suitable.gb + ' GB download, once. It runs here; nothing is sent away.'
+      + (b.suitable.gpu === 'cpu' ? ' No graphics card was found, so it will think slowly.' : '')
+      + (b.running ? '' : ' (Already use Ollama? Start it and J-me uses that instead.)');
+    showGet = true;
+  } else text = 'The built-in brain cannot run on this computer. Install Ollama (ollama.com) and J-me will use it.';
+  $('w-braintext').textContent = text;
+  if (brainErr && !getting && !info.active) { const e = document.createElement('span'); e.className = 'bad'; e.textContent = ' ' + brainErr; $('w-braintext').appendChild(e); }
+  step('w-brain', !!info.active, info.active ? 'ready' : getting ? 'downloading: ' + Math.floor(info.downloading * 100) + '%' : '', info.active ? 'ok' : '');
+  bar('w-brain', getting ? info.downloading : null);
+  get.hidden = !showGet;
+  if (showGet) get.textContent = 'Get the brain (' + b.suitable.gb + ' GB)';
+  const ok = info.active || getting;
+  $('w-done').textContent = ok ? 'Start using J-me' : 'Skip the brain for now';
+  $('w-foot').textContent = ok ? (desk ? 'Ctrl+Shift+J shows or hides J-me from anywhere. Everything here is also under ⚙.' : 'Everything here is also under ⚙.') : 'Without a brain, cards come only from the calculator and the spoken cues ("pull up a picture of…"). You can get it later under ⚙.';
+}
+$('w-get').onclick = () => { brainErr = ''; $('w-get').hidden = true; jme.send({ type: 'brain-get' }); };
+$('w-done').onclick = () => { welEl.hidden = true; jme.set({ welcomed: true }); listenEl.focus(); };
+jme.on((ev) => {
+  if (welEl.hidden || !ev.text) return;
+  const m = /speech models.*?(\d+)%/.exec(ev.text);
+  if (m) { earPct = Number(m[1]); renderWelcome(); }
+  else if (ev.type === 'error' && /built-in brain did not download/.test(ev.text)) { brainErr = 'The download stopped: ' + ev.text.replace(/^.*?did not download:\s*/, '') + '. Try again.'; renderWelcome(); }
+});
+
+// ---- the reader: a card's link, shown beside the cards ----
+if (desk && desk.reader) {
+  const hole = $('readerhole');
+  const place = () => { if (!document.body.classList.contains('reading')) return; const r = hole.getBoundingClientRect(); desk.reader.bounds({ x: r.left, y: r.top, width: r.width, height: r.height }); };
+  new ResizeObserver(place).observe(hole);
+  window.addEventListener('resize', place);
+  desk.reader.onState((st) => {
+    document.body.classList.toggle('reading', !!st.open);
+    document.body.classList.toggle('reader-left', st.open && st.side === 'left');
+    if (!st.open) return;
+    document.body.style.setProperty('--panel-w', st.panelW + 'px');
+    let host = '';
+    try { host = new URL(st.url).host.replace(/^www\./, ''); } catch {}
+    const t = $('readertitle');
+    t.textContent = '';
+    const b = document.createElement('b');
+    b.textContent = st.loading ? 'Loading…' : st.title || host;
+    t.append(b, host ? '  ' + host : '');
+    t.title = st.url || '';
+    $('rback').disabled = !st.canBack;
+    $('rfwd').disabled = !st.canForward;
+    requestAnimationFrame(place);
+  });
+  $('rback').onclick = () => desk.reader.back();
+  $('rfwd').onclick = () => desk.reader.forward();
+  $('rreload').onclick = () => desk.reader.reload();
+  $('rout').onclick = () => desk.reader.external();
+  $('rclose').onclick = () => desk.reader.close();
+}

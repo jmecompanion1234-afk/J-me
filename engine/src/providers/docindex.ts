@@ -43,9 +43,10 @@ export class DocIndex implements DocSearch {
     this.ready = false;
   }
 
-  /** Add one document. Paragraphs become chunks; a markdown heading names the chunks under it. */
-  add(file: string, body: string): number {
-    let heading = file.replace(/^.*[\\/]/, '');
+  /** Add one document, or one part of it (a page: `part` names it). Paragraphs become chunks; a
+   *  markdown heading names the chunks under it. */
+  add(file: string, body: string, part?: string): number {
+    let heading = part ?? file.replace(/^.*[\\/]/, '');
     let n = 0;
     for (const para of body.split(/\n\s*\n/)) {
       const p = para.trim();
@@ -60,7 +61,7 @@ export class DocIndex implements DocSearch {
       this.chunks.push({ file, heading, text: p.slice(0, 600), tf, len: ts.length });
       n++;
     }
-    if (n) this.files.push(file);
+    if (n && this.files[this.files.length - 1] !== file) this.files.push(file);
     return n;
   }
 

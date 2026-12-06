@@ -142,10 +142,21 @@ cards, strips, 📄 docs and 🌐 web pills as the extension's panel.
 3. The window stays on top of other windows, a fullscreen video included; 📌 releases it.
    `Ctrl+Shift+J` shows or hides J-me from anywhere and `Ctrl+Shift+L` starts or stops
    listening; the tray icon has the same switches. Closing the window quits J-me.
-4. ⚙ opens settings: the Ollama model, your documents folder (a normal folder dialog; the
-   files are read where they are, and "Read this folder again" picks up changes), the AI a
-   card hands off to, and the optional API key for **Answer here**. Links open in your own
-   browser.
+4. A card's link opens **inside J-me**: the window widens and the page appears beside the
+   cards, with back, forward, reload, ↗ (open it in your own browser) and × (close; the window
+   goes back to the size and place it had). The page runs apart from J-me, with its own
+   cookies and no access to the microphone. **Ask ChatGPT** (or Claude, or Perplexity) always
+   opens in your own browser, where you are signed in. Settings can send every link to your
+   own browser instead.
+5. ⚙ opens settings: the brain, your documents folder (a normal folder dialog; PDF, Word
+   .docx, text, markdown, HTML and CSV files are read where they are, a PDF hit names its
+   page, and "Read this folder again" picks up changes; a scanned PDF has no text to read),
+   the AI a card hands off to, the optional API key for **Answer here**, and where links open.
+
+The first time it runs with something missing, J-me opens on a **welcome screen**: the ear
+(the speech models, which download by themselves), the brain (one button to get the built-in
+one, with its size for this computer and a progress bar), and how to listen. It can be closed
+at once; the downloads carry on.
 
 Settings and session logs live in your user profile (`%APPDATA%\J-me` on Windows), not in
 the J-me folder. The brain is Ollama when it is running on this machine. When it is not, open ⚙ and press

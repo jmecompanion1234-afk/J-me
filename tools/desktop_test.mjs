@@ -4,6 +4,8 @@
 //   node tools/desktop_test.mjs sessions/cues.wav [--seconds 90] [--docs samples/docs] [--shots DIR] [--system]
 //       [--brain builtin|ollama|auto] [--brain-dir DIR]   which brain; builtin downloads the model
 //                                            into DIR first when it is not there (GBs, once)
+//       [--no-ollama]                        as on a machine without Ollama (the first-run screen shows)
+//       [--reader URL]                       open URL in the reader beside the cards and check the window
 //       [--exe dist/win-unpacked/J-me.exe]   the built app instead of the J-me folder; with a
 //                                            fresh data folder it downloads the speech models first
 //
@@ -31,7 +33,7 @@ const app = await electron.launch({
   cwd: ROOT,
   ...(exe ? { executablePath: exe } : {}),
   args: [...(exe ? [] : ['desktop/main.mjs']), '--use-fake-device-for-media-stream', `--use-file-for-fake-audio-capture=${wav}%noloop`],
-  env: { ...process.env, JME_DATA: data, JME_PORT: opt('port', '8797'), ...(opt('brain-dir', null) ? { JME_BRAIN: path.resolve(opt('brain-dir')) } : {}) },
+  env: { ...process.env, JME_DATA: data, JME_PORT: opt('port', '8797'), ...(opt('brain-dir', null) ? { JME_BRAIN: path.resolve(opt('brain-dir')) } : {}), ...(argv.includes('--no-ollama') ? { JME_OLLAMA: 'http://127.0.0.1:9' } : {}) },
 });
 app.process().stdout?.on('data', (d) => process.stdout.write(String(d).replace(/^/gm, '  engine| ')));
 app.process().stderr?.on('data', (d) => { const s = String(d); if (!/DevTools|GPU|cache/i.test(s)) process.stderr.write(s.replace(/^/gm, '  stderr| ')); });
@@ -58,6 +60,22 @@ try {
   await page.waitForFunction(() => document.querySelector('#jme-overlay').shadowRoot.querySelector('.st').textContent !== 'starting…', null, { timeout: 15000 });
   console.log('window up:', JSON.stringify(await app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows()[0]; return { title: w.getTitle(), onTop: w.isAlwaysOnTop(), bounds: w.getBounds() }; })));
   await shot('1-ready');
+
+  // The first-run screen: there when the ear or the brain is missing, and it must step aside.
+  await page.waitForFunction(() => window.jme.settings.brainInfo && (window.jme.settings.brainInfo.checked || !document.getElementById('welcome').hidden), null, { timeout: 120000 });
+  await page.waitForTimeout(1500);
+  if (await page.isVisible('#welcome')) {
+    await page.waitForFunction(() => !/^Looking/.test(document.getElementById('w-braintext').textContent), null, { timeout: 60000 });
+    const w = await page.evaluate(() => ({ ear: document.querySelector('#w-ear .st').textContent, brain: document.getElementById('w-braintext').textContent, get: document.getElementById('w-get').hidden ? null : document.getElementById('w-get').textContent, done: document.getElementById('w-done').textContent }));
+    console.log('first-run screen:', JSON.stringify(w));
+    await shot('0-welcome');
+    await page.click('#w-done');
+    await page.waitForFunction(() => window.jme.settings.welcomed === true);
+    if (await page.isVisible('#welcome')) fail('the first-run screen did not close');
+  } else {
+    console.log('first-run screen: not shown (nothing is missing)');
+    if (argv.includes('--no-ollama') && !opt('brain-dir', null)) console.log('  (the built-in brain is already downloaded in this data folder)');
+  }
 
   if (docs) {
     await page.evaluate((dir) => window.jme.set({ docsDir: dir }), docs);
@@ -114,9 +132,32 @@ try {
   await page.click('.sw');
   await page.click('#gear');
   await page.waitForFunction(() => !/^Looking/.test(document.getElementById('brainstate').textContent));
+  console.log('brain at the end:', JSON.stringify(await page.evaluate(() => window.jme.settings.brainInfo)));
   console.log('settings · brain:', await page.textContent('#brainstate'), '· model:', await page.inputValue('#model'), '· docs:', await page.textContent('#docsstate'));
   await shot('4-settings');
   await page.click('#closeset');
+
+  const readerUrl = opt('reader', null);
+  if (readerUrl) {
+    const bounds = () => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].getBounds());
+    const before = await bounds();
+    await page.evaluate((u) => window.jmeDesktop.openLink(u, 'reader'), readerUrl);
+    await page.waitForFunction(() => document.body.classList.contains('reading') && !/^Loading/.test(document.getElementById('readertitle').textContent), null, { timeout: 30000 });
+    await page.waitForTimeout(1500);
+    const wide = await bounds();
+    const view = await app.evaluate(({ BrowserWindow }) => { const v = BrowserWindow.getAllWindows()[0].contentView.children[0]; return v ? { bounds: v.getBounds(), url: v.webContents.getURL(), title: v.webContents.getTitle() } : null; });
+    console.log('reader:', JSON.stringify({ before, wide, view, bar: await page.textContent('#readertitle'), side: await page.evaluate(() => document.body.classList.contains('reader-left') ? 'left' : 'right') }));
+    if (!view || view.bounds.width < 300 || view.bounds.height < 200) fail('the reader has no room: ' + JSON.stringify(view));
+    if (wide.width <= before.width) fail('the window did not widen for the reader');
+    await shot('5-reader-panel');
+    if (shots) await app.evaluate(async ({ BrowserWindow }, file) => { const v = BrowserWindow.getAllWindows()[0].contentView.children[0]; process.getBuiltinModule('node:fs').writeFileSync(file, (await v.webContents.capturePage()).toPNG()); }, path.join(shots, '5-reader-page.png')).catch((e) => console.log('  (no picture of the reader page: ' + e.message + ')'));
+    await page.click('#rclose');
+    await page.waitForFunction(() => !document.body.classList.contains('reading'));
+    await page.waitForTimeout(500);
+    const after = await bounds();
+    console.log('reader closed:', JSON.stringify(after));
+    if (after.width !== before.width || after.x !== before.x) fail('the window did not go back to where it was');
+  }
 
   if (argv.includes('--system')) {
     await page.selectOption('#source', 'system');

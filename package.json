@@ -24,8 +24,10 @@
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
+    "mammoth": "^1.13.1",
     "node-llama-cpp": "^3.22.4",
     "sherpa-onnx-node": "^1.12.0",
+    "unpdf": "^2.2.3",
     "ws": "^8.18.0",
     "zod": "^4.6.7"
   },
