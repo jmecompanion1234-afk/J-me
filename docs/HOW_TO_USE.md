@@ -200,6 +200,12 @@ out of the way so the page can be seen and is on top again when you come back to
 dragged either way (or moved with the arrow keys when it has the focus); the cards go down to
 240 across. The width is kept. A double-click on the line puts it back.
 
+**Folding and sizing the parts.** Pictures, Videos and Transcript each have their name above
+them: click it to fold that part away and give the cards the room, click again to bring it
+back. The transcript holds every line of the listen and scrolls; drag its top edge to make it
+taller or shorter (a double-click puts it back). It follows the newest line unless you have
+scrolled up to read. What you chose is kept.
+
 **Saving the transcript.** 💾 saves what was said in this listen as a text file, each line with
 its time, followed by the cards that came up and their first link. After you stop listening it
 is still there to save, until the next listen has begun.

@@ -15,6 +15,8 @@ contextBridge.exposeInMainWorld('jmeDesktop', {
   listening: (on) => ipcRenderer.send('jme:listening', !!on),
   /** Where a card's links open: 'inside' (the reader beside the cards) or 'browser'. */
   /** A native save dialog for a text; resolves to the path, or '' when cancelled. */
+  /** A ten-second record of the room's page (labels and what changes), as text; '' with no page open. */
+  inspectRoom: () => ipcRenderer.invoke('jme:inspect-room'),
   saveText: (name, text) => ipcRenderer.invoke('jme:save-text', String(name), String(text)),
   setLinks: (where) => ipcRenderer.invoke('jme:set-links', where),
   /** 'inside' or 'browser': where the hand-off to the person's AI opens */

@@ -72,7 +72,13 @@
 a.ai{display:inline-block;background:#c792ea;color:#111;border-radius:6px;padding:4px 10px;font-weight:600;font-size:12px;text-decoration:none}
 a.ai.small{background:transparent;color:#c792ea;padding:4px 0}a.ai:hover{filter:brightness(1.1)}
 a.ai.here{background:#c792ea;color:#111;padding:4px 10px}.answer{margin-top:6px}
-.tr{padding:6px 10px;border-top:1px solid #262a33;color:#8a8f9c;font-size:12px;max-height:3.6em;overflow:hidden}
+.tr{padding:4px 10px 6px;color:#aab0bd;font-size:12.5px;line-height:1.45;height:var(--tr-h,3.9em);overflow-y:auto;flex:0 0 auto;scrollbar-width:thin}
+.tr div{margin:0 0 3px}.tr b{color:#e8e8ec;font-weight:600}
+/* the parts of the panel: each can be folded away by its name, and the transcript drawn taller by its top edge */
+.sec{all:unset;display:block;cursor:pointer;font-size:11px;letter-spacing:.3px;color:#8a8f9c;padding:3px 10px 1px}.sec:hover{color:#e8e8ec}.sec:focus-visible{outline:2px solid #f2b84b;outline-offset:-2px}.sec[hidden]{display:none}
+.grip{height:6px;flex:0 0 auto;cursor:row-resize;border-top:1px solid #262a33;touch-action:none}.grip:hover,.grip.on{background:#f2b84b}
+.box.noi .imgs,.box.nov .vids,.box.notr .tr{display:none}
+${PANEL ? '' : '.sec,.grip{display:none}.tr{border-top:1px solid #262a33;height:auto;max-height:3.9em;overflow:hidden}'}
 .ask{display:flex;gap:6px;padding:8px;border-top:1px solid #262a33}
 .ask input{flex:1;background:#171a21;color:#e8e8ec;border:1px solid #262a33;border-radius:6px;padding:6px 8px;font:inherit;font-size:13px}
 .ask button{all:unset;cursor:pointer;background:#f2b84b;color:#111;border-radius:6px;padding:6px 10px;font-weight:600;font-size:13px}
@@ -80,16 +86,63 @@ a.ai.here{background:#c792ea;color:#111;padding:4px 10px}.answer{margin-top:6px}
 <div class="box">
   <div class="bar"><b>J-me</b><span class="st">starting…</span><button class="mode docs" title="Search your documents (the folder chosen in settings)">📄 docs</button><button class="mode web" title="Search the web">🌐 web</button><button class="pause" title="Hold the cards still (the transcript keeps going); press again to catch up">⏸</button>${PANEL ? '' : '<button class="min" title="Collapse">–</button><button class="x" title="Hide">×</button>'}</div>
   <div class="player"><div class="pb"><span></span><a target="_blank" rel="noopener">open on YouTube ↗</a><button title="Close">×</button></div></div>
+  <button class="sec si" hidden></button>
   <div class="imgs"></div>
+  <button class="sec sv" hidden></button>
   <div class="vids"></div>
   <div class="list"><div class="empty">Listening builds the queue. Nothing staged yet.</div></div>
-  <div class="tr"></div>
+  <div class="grip" title="Drag to show more or less of the transcript"></div>
+  <button class="sec stx"></button>
+  <div class="tr" tabindex="0" aria-label="Transcript"></div>
   <form class="ask"><input placeholder="Ask something… it jumps the queue"><button>Ask</button></form>
 </div>`;
   (PANEL ? document.getElementById('jme-root') || document.body : document.documentElement).appendChild(host);
   const q = (s) => root.querySelector(s);
   const list = q('.list'), st = q('.st'), tr = q('.tr'), imgs = q('.imgs'), vids = q('.vids'), player = q('.player'), askForm = q('.ask'), askInput = q('.ask input');
-  let items = [], open = null, segs = [], collapsed = false;
+  let items = [], open = null, collapsed = false;
+  // ---- the parts of the panel ----
+  // Pictures, videos and the transcript each fold away under their name; the transcript is as
+  // tall as its top edge is dragged. What was chosen is kept.
+  const box = q('.box'), grip = q('.grip');
+  const SEC = { noi: [q('.si'), 'Pictures'], nov: [q('.sv'), 'Videos'], notr: [q('.stx'), 'Transcript'] };
+  let ui = {};
+  try { ui = JSON.parse(localStorage.getItem('jme-ui') || '{}') || {}; } catch {}
+  const keepUi = () => { try { localStorage.setItem('jme-ui', JSON.stringify(ui)); } catch {} };
+  const showUi = () => {
+    for (const k in SEC) {
+      box.classList.toggle(k, !!ui[k]);
+      SEC[k][0].textContent = (ui[k] ? '▸ ' : '▾ ') + SEC[k][1];
+      SEC[k][0].setAttribute('aria-expanded', ui[k] ? 'false' : 'true');
+    }
+    grip.style.display = ui.notr ? 'none' : '';
+    if (ui.trh) box.style.setProperty('--tr-h', ui.trh + 'px'); else box.style.removeProperty('--tr-h');
+  };
+  for (const k in SEC) SEC[k][0].onclick = () => { ui[k] = !ui[k]; keepUi(); showUi(); if (k === 'notr' && !ui[k]) tr.scrollTop = tr.scrollHeight; };
+  showUi();
+  grip.onpointerdown = (e) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    grip.setPointerCapture(e.pointerId);
+    grip.classList.add('on');
+    const from = e.clientY, was = tr.getBoundingClientRect().height;
+    const move = (ev) => { ui.trh = Math.round(Math.max(22, Math.min(box.getBoundingClientRect().height * 0.75, was + from - ev.clientY))); box.style.setProperty('--tr-h', ui.trh + 'px'); };
+    const done = () => { grip.classList.remove('on'); grip.removeEventListener('pointermove', move); grip.removeEventListener('pointerup', done); grip.removeEventListener('pointercancel', done); keepUi(); };
+    grip.addEventListener('pointermove', move);
+    grip.addEventListener('pointerup', done);
+    grip.addEventListener('pointercancel', done);
+  };
+  grip.ondblclick = () => { delete ui.trh; keepUi(); showUi(); };
+  // The transcript: every line of this listen, the newest in view unless the person has scrolled up to read.
+  const KEEP = PANEL ? 4000 : 6;
+  function said(seg) {
+    const atEnd = tr.scrollHeight - tr.scrollTop - tr.clientHeight < 30;
+    const d = document.createElement('div');
+    if (seg.speaker) { const b = document.createElement('b'); b.textContent = seg.speaker + ': '; d.append(b); }
+    d.append(seg.text);
+    tr.append(d);
+    while (tr.childElementCount > KEEP) tr.firstElementChild.remove();
+    if (atEnd || !PANEL) tr.scrollTop = tr.scrollHeight;
+  }
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const send = (msg) => chrome.runtime.sendMessage({ target: 'offscreen', type: 'ws', msg }).catch(() => {});
 
@@ -145,6 +198,7 @@ a.ai.here{background:#c792ea;color:#111;padding:4px 10px}.answer{margin-top:6px}
       if (pics.length >= 16) break;
     }
     imgs.classList.toggle('on', pics.length > 0);
+    SEC.noi[0].hidden = !pics.length;
     for (const [k, n] of picNodes) if (!seen.has(k)) { n.remove(); picNodes.delete(k); }
     pics.forEach((p, i) => {
       let n = picNodes.get(p.thumb);
@@ -191,6 +245,7 @@ a.ai.here{background:#c792ea;color:#111;padding:4px 10px}.answer{margin-top:6px}
       if (vs.length >= 12) break;
     }
     vids.classList.toggle('on', vs.length > 0);
+    SEC.nov[0].hidden = !vs.length;
     for (const [k, n] of vidNodes) if (!seen.has(k)) { n.remove(); vidNodes.delete(k); }
     vs.forEach((v, i) => {
       let n = vidNodes.get(v.id);
@@ -305,9 +360,9 @@ a.ai.here{background:#c792ea;color:#111;padding:4px 10px}.answer{margin-top:6px}
   function handle(ev) {
     if (ev.type === 'queue') { items = ev.items; render(); }
     else if (ev.type === 'item' && ev.change === 'born' && ev.item.kind === 'math') { const bar = q('.bar'); bar.classList.remove('flash'); void bar.offsetWidth; bar.classList.add('flash'); }
-    else if (ev.type === 'segment') { segs.push(ev.segment.text); while (segs.length > 6) segs.shift(); tr.textContent = segs.join(' '); }
+    else if (ev.type === 'segment') said(ev.segment);
     else if (ev.type === 'status') { if (!/^stt /.test(ev.text)) st.textContent = ev.text; } // the ear's timing lines are for the log
-    else if (ev.type === 'hello') { st.textContent = ev.title ? 'listening to: ' + ev.title : 'listening'; segs = []; tr.textContent = ''; }
+    else if (ev.type === 'hello') { st.textContent = ev.title ? 'listening to: ' + ev.title : 'listening'; tr.textContent = ''; }
     else if (ev.type === 'error') st.textContent = '⚠ ' + ev.text;
     else if (ev.type === 'off') { st.textContent = 'off'; setPaused(false); }
     else if (ev.type === 'paused') setPaused(!!ev.paused);

@@ -115,6 +115,17 @@ const showOnTop = (on) => { ontopBtn.classList.toggle('on', on); ontopBox.checke
 if (desk) {
   desk.getWindow().then((w) => { if (w) { showOnTop(w.onTop); linksEl.value = w.links || 'inside'; $('aipref').value = w.ai || 'inside'; } });
   linksEl.onchange = async () => { linksEl.value = await desk.setLinks(linksEl.value); };
+  $('inspect').onclick = async () => {
+    const st = $('inspectstate'), b = $('inspect');
+    if (!document.body.classList.contains('reading')) { st.textContent = 'Open the room first: 🌐, then the Space, and come back here.'; return; }
+    b.disabled = true;
+    st.textContent = 'Recording for ten seconds…';
+    const text = await desk.inspectRoom();
+    b.disabled = false;
+    if (!text) { st.textContent = 'There is no page open.'; return; }
+    const where = await desk.saveText('J-me room record', text);
+    st.textContent = where ? 'Saved: ' + where : 'Not saved.';
+  };
   $('aipref').onchange = async (e) => { e.target.value = await desk.setAi(e.target.value); };
   desk.onWindow((w) => showOnTop(!!w.onTop));
   ontopBtn.onclick = async () => showOnTop(await desk.setOnTop(!ontopBtn.classList.contains('on')));

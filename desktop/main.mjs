@@ -380,6 +380,14 @@ async function main() {
 // The page's requests. Only J-me's own page is answered.
 const fromOurs = (e) => ours(e.senderFrame?.url);
 // Keep a text (the transcript) where the person says. Resolves to the path, or '' when cancelled.
+// A record of the room's page, made when the person asks, to work out how a site shows who is
+// talking: the labels of the parts of the page to do with the room and what changes in them over
+// ten seconds. It goes nowhere by itself: the person saves it as a file.
+ipcMain.handle('jme:inspect-room', async (e) => {
+  if (!fromOurs(e) || !reader) return '';
+  const view = reader.tabs.room ?? reader.view;
+  try { return String(await view.webContents.executeJavaScript(readFileSync(path.join(HERE, 'inspect-page.js'), 'utf8'), true)); } catch (err) { return 'could not read the page: ' + (err && err.message ? err.message : err); }
+});
 ipcMain.handle('jme:save-text', async (e, name, text) => {
   if (!fromOurs(e) || !win || typeof text !== 'string') return '';
   const safe = String(name || 'J-me transcript').replace(/[\\/:*?"<>|]/g, ' ').slice(0, 80);
