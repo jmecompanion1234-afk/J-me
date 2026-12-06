@@ -99,8 +99,23 @@ function sendReader() {
   });
 }
 
+// The room's page is drawn as on a full-width browser. Sites lay themselves out by the width
+// they are given, and beside the cards there is less of it: X drops its side column (where the
+// live Spaces are listed) below about 1000 points. So the room is drawn a little smaller, as if
+// it had 1100 across, and never below three quarters of its size.
+const ROOM_WIDTH = 1100;
+function fitRoom() {
+  if (!reader || !reader.tabs.room) return;
+  const w = reader.full ? win.getContentSize()[0] : reader.hole ? reader.hole.width : 0;
+  if (!w) return;
+  const zoom = w >= ROOM_WIDTH ? 1 : Math.max(0.75, w / ROOM_WIDTH);
+  const wc = reader.tabs.room.webContents;
+  if (Math.abs(wc.getZoomFactor() - zoom) > 0.005) wc.setZoomFactor(zoom);
+}
+
 function placeReader() {
   if (!reader || !win) return;
+  fitRoom();
   for (const s of SLOTS) { const v = reader.tabs[s]; if (v) v.setVisible(v === reader.view); }
   if (reader.full) { const [w, h] = win.getContentSize(); reader.view.setBounds({ x: 0, y: 0, width: w, height: h }); }
   else if (reader.hole) reader.view.setBounds(reader.hole);
@@ -119,6 +134,8 @@ function readerView() {
   for (const ev of ['did-navigate', 'did-navigate-in-page', 'page-title-updated', 'did-start-loading', 'did-stop-loading']) wc.on(ev, sendReader);
   // another page: what is already on it is not a new comment
   for (const ev of ['did-navigate', 'did-navigate-in-page']) wc.on(ev, () => { if (reading && reading.view === view) reading.primed = false; });
+  // (a page's size is kept by the site it is on, so it is set again when the page changes)
+  for (const ev of ['did-navigate', 'did-finish-load']) wc.on(ev, fitRoom);
   wc.on('enter-html-full-screen', () => { if (reader && reader.view === view) { reader.full = true; placeReader(); } });
   wc.on('leave-html-full-screen', () => { if (reader && reader.view === view) { reader.full = false; placeReader(); } });
   return view;
