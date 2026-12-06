@@ -32,7 +32,8 @@ const seconds = Number(opt('seconds', 90));
 const shots = opt('shots', null) ? path.resolve(opt('shots')) : null;
 const docs = opt('docs', null) ? path.resolve(opt('docs')) : null;
 if (shots) mkdirSync(shots, { recursive: true });
-const data = mkdtempSync(path.join(os.tmpdir(), 'jme-desktop-test-'));
+// --data DIR: a data folder that is kept (its settings and its downloaded brain), instead of a new empty one
+const data = opt('data', null) ? path.resolve(opt('data')) : mkdtempSync(path.join(os.tmpdir(), 'jme-desktop-test-'));
 
 const exe = opt('exe', null) ? path.resolve(opt('exe')) : null;
 const app = await electron.launch({
@@ -277,7 +278,7 @@ try {
   fail(e && e.stack ? e.stack : String(e));
 } finally {
   await app.close().catch(() => {});
-  try { rmSync(data, { recursive: true, force: true }); } catch {}
+  if (!opt('data', null)) { try { rmSync(data, { recursive: true, force: true }); } catch {} }
 }
 console.log(failed ? 'desktop test: FAILED' : 'desktop test: ok');
 process.exit(failed ? 1 : 0);

@@ -55,7 +55,8 @@ Status: early, working, rough edges. See [docs/HOW_TO_USE.md](docs/HOW_TO_USE.md
    (`J-me-Setup-….exe`, about 190 MB) and run it. It is not code-signed yet, so Windows
    SmartScreen warns the first time: **More info**, then **Run anyway**.
 2. J-me opens on a welcome screen. The speech models (about 250 MB) download by themselves;
-   the brain is one button (4.7 GB with 6 GB or more of GPU memory, otherwise 1.9 GB), or
+   the brain is one button, sized for the machine (4.7 GB with a graphics card of 6 GB or more,
+   1.9 GB with a smaller card, 1 GB on a laptop with none; settings can change the size), or
    nothing at all if [Ollama](https://ollama.com) is already running on the machine.
 3. Press **▶ Play the demo** to see it work, then flip the switch on anything this computer
    is playing: a podcast, a video, a call, a live room.
@@ -131,7 +132,9 @@ and the app downloads its speech models (about 250 MB) into `%APPDATA%\J-me\mode
 first time it runs, with the progress on the status line. The brain is Ollama when it is
 running on the machine; when it is not, settings (⚙) offer the **built-in brain**: the same
 Qwen 2.5 model run inside J-me by llama.cpp (node-llama-cpp, on the GPU through Vulkan), a
-one-time download of 4.7 GB (7B, with 6 GB or more of GPU memory) or 1.9 GB (3B). So the
+one-time download of 4.7 GB (7B, with 6 GB or more of memory on a graphics card of its own),
+1.9 GB (3B, with 3 GB or more) or 1 GB (1.5B, for a machine with only the graphics built into
+its processor, or none); the size can be changed in settings, and a size already fetched is kept. So the
 installed app needs nothing else, and its first run opens on a welcome screen that shows both
 downloads and offers the brain with one button. The installer is not code-signed, so Windows SmartScreen warns on first run
 ("More info", then "Run anyway"). `node tools/desktop_test.mjs FILE.wav --exe

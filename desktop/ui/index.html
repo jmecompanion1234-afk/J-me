@@ -186,6 +186,14 @@ the indemnity clause"></textarea>
       </label>
       <p id="brainstate">Looking…</p>
       <button class="b" id="brainget" hidden></button>
+      <label class="f" id="sizerow">Size of the built-in brain
+        <select id="brainsize">
+          <option value="auto">Automatic: what suits this machine</option>
+          <option value="large">7B: the best cards; wants a graphics card with 6 GB or more (4.7 GB download)</option>
+          <option value="small">3B: wants a graphics card (1.9 GB download)</option>
+          <option value="light">1.5B: the lightest and quickest, for a laptop with no graphics card (1 GB download)</option>
+        </select>
+      </label>
       <label class="f" id="modelrow">Ollama model <select id="model"></select></label>
     </section>
 

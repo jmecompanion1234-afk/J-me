@@ -11,7 +11,7 @@ import { LocalDocs } from './providers/localdocs.ts';
 import { frontierAnswer, type FrontierSettings } from './frontier.ts';
 import { ensureSpeechModels, haveSpeechModels } from './models.ts';
 import { PLAN_FILE, parsePlanText, planItemSaid, planText, readPlan, type PlanItem } from './plan.ts';
-import { downloadedModel, downloadModel, loadLocalBrain, suitableModel } from './localbrain.ts';
+import { downloadedModel, downloadModel, loadLocalBrain, suitableModel, type BrainSize } from './localbrain.ts';
 import type { Chat } from './brain.ts';
 
 export interface ServeOptions {
@@ -50,6 +50,8 @@ export interface Served {
 export interface Settings {
   /** which brain: Ollama when it is running, else the built-in one (auto), or one of them always */
   brain?: 'auto' | 'ollama' | 'builtin';
+  /** the built-in brain's size: what suits the machine, or one the person chose */
+  brainSize?: BrainSize;
   /** the Ollama model */
   model?: string;
   /** the AI a card hands off to */
@@ -66,7 +68,7 @@ export interface Settings {
 /** Any screen may flip these; the rest only the machine itself (a phone on the Wi-Fi must not
  *  point J-me at a folder or read a key). */
 const OPEN_KEYS = new Set(['aiService', 'searchDocs', 'searchWeb']);
-const LOCAL_KEYS = new Set(['brain', 'model', 'docsDir', 'frontier', 'welcomed']);
+const LOCAL_KEYS = new Set(['brain', 'brainSize', 'model', 'docsDir', 'frontier', 'welcomed']);
 /** A stored API key never goes back to a screen; this stands in for it. */
 const KEY_MASK = '••••••••';
 
@@ -164,7 +166,7 @@ export async function serve(o: ServeOptions): Promise<Served> {
       welcomed: !!settings.welcomed,
       ear: earOk ? 'ready' : earFailed ? 'failed' : 'getting',
       brain: settings.brain ?? 'auto',
-      brainInfo: { builtin: !!o.localBrainDir, downloaded: o.localBrainDir ? (downloadedModel(o.localBrainDir)?.name ?? null) : null, downloading: brainDownload, active: brainName, note: brainNote, checked: brainChecked },
+      brainInfo: { builtin: !!o.localBrainDir, downloaded: o.localBrainDir ? (downloadedModel(o.localBrainDir, wantBrain)?.name ?? null) : null, size: settings.brainSize ?? 'auto', downloading: brainDownload, active: brainName, note: brainNote, checked: brainChecked },
       plan: { file: planFolderFile(), notes: plan.notes, lines: plan.lines, loading: plan.loading, problems: plan.problems, items: plan.items.map((i) => ({ kind: i.kind, text: i.text, used: !!i.used })) },
       frontier: settings.frontier ? { ...settings.frontier, key: settings.frontier.key ? KEY_MASK : '' } : null,
     },
@@ -173,6 +175,7 @@ export async function serve(o: ServeOptions): Promise<Served> {
   // ---- the engine: rebuilt when a listen starts in another mode (room / media) ----
   let mode = o.mode;
   let context: string | undefined;
+  let wantBrain: string | undefined;
   // ---- the plan: what was got ready before the room opened ----
   // With a documents folder chosen, the plan is a file in it ("J-me plan.md"), so each project
   // folder carries its own: choosing the folder brings its plan, and the file can be written by
@@ -312,13 +315,15 @@ export async function serve(o: ServeOptions): Promise<Served> {
       // The built-in brain is wanted. When it cannot be used, Ollama stands in if it is there,
       // and the note says why.
       let why: string;
-      const downloaded = !!downloadedModel(dir);
+      // which of the built-in models: the one for this machine, or the size that was chosen
+      wantBrain = await suitableModel(settings.brainSize ?? 'auto').then((m) => m.id, () => undefined);
+      const downloaded = !!downloadedModel(dir, wantBrain);
       if (!downloaded) {
         why = brainDownload === null ? 'the built-in brain is not downloaded yet' : 'the built-in brain is still downloading';
       } else {
         try {
           if (!activeChat) engine.status('loading the built-in brain…');
-          const b = await loadLocalBrain(dir);
+          const b = await loadLocalBrain(dir, wantBrain);
           activeChat = b.chat;
           applySettings();
           if (brainName !== `${b.name} on ${b.gpu}`) engine.status(`brain: ${b.name} on ${b.gpu}`);
@@ -361,7 +366,7 @@ export async function serve(o: ServeOptions): Promise<Served> {
       brainDownload = f;
       engine.status(`getting the built-in brain (${model.gb} GB, once): ${pct}%`);
       broadcast(settingsEvent());
-    }).then(
+    }, settings.brainSize ?? 'auto').then(
       () => { brainDownload = null; broadcast(settingsEvent()); return checkBrain(); },
       (e) => { brainDownload = null; broadcast(settingsEvent()); onEvent({ type: 'error', now: engine.now, text: `the built-in brain did not download: ${e instanceof Error ? e.message : String(e)}` }); },
     );
@@ -376,6 +381,7 @@ export async function serve(o: ServeOptions): Promise<Served> {
       else if ((k === 'searchDocs' || k === 'searchWeb') && typeof v === 'boolean') settings[k] = v;
       else if (k === 'model' && typeof v === 'string' && v.trim()) { settings.model = v.trim(); recheckBrain = true; }
       else if (k === 'brain' && (v === 'auto' || v === 'ollama' || v === 'builtin')) { settings.brain = v; recheckBrain = true; }
+      else if (k === 'brainSize' && (v === 'auto' || v === 'large' || v === 'small' || v === 'light')) { settings.brainSize = v; recheckBrain = true; }
       else if (k === 'welcomed' && typeof v === 'boolean') settings.welcomed = v;
       else if (k === 'docsDir' && typeof v === 'string') { const was = settings.docsDir; settings.docsDir = v.trim() || undefined; reloadDocs = true; if (was !== settings.docsDir) loadPlan(); }
       else if (k === 'frontier') {
@@ -442,7 +448,7 @@ export async function serve(o: ServeOptions): Promise<Served> {
       const models = await ollamaModels(a.host);
       res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
       // What the built-in brain would be on this machine (this loads llama.cpp, not a model).
-      const suitable = o.localBrainDir ? await suitableModel().then((m) => ({ name: m.name, gb: m.gb, gpu: m.gpu }), () => null) : null;
+      const suitable = o.localBrainDir ? await suitableModel(settings.brainSize ?? 'auto').then((m) => ({ name: m.name, gb: m.gb, gpu: m.gpu, size: m.size, auto: m.auto }), () => null) : null;
       res.end(JSON.stringify({ host: a.host, model: a.model, running: !!models, models: models ?? [], suitable }));
       return;
     }

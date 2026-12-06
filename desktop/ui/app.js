@@ -135,6 +135,9 @@ function renderBrain() {
   const st = $('brainstate'), sel = $('model'), get = $('brainget');
   const v = jme.settings, b = brainApi, info = v.brainInfo || {};
   $('brainpref').value = v.brain || 'auto';
+  $('brainsize').value = info.size || 'auto';
+  $('sizerow').style.display = info.builtin ? '' : 'none';
+  if (b && b.suitable && b.suitable.auto) $('brainsize').options[0].textContent = 'Automatic: what suits this machine (' + ({ large: '7B', small: '3B', light: '1.5B' })[b.suitable.auto] + ')';
   if (!b) { st.textContent = 'Looking…'; get.hidden = true; return; }
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const lines = [];
@@ -163,6 +166,8 @@ function renderBrain() {
 }
 $('model').onchange = (e) => jme.set({ model: e.target.value });
 $('brainpref').onchange = (e) => jme.set({ brain: e.target.value });
+// Another size: the one already fetched is kept, the new one is offered as a download.
+$('brainsize').onchange = (e) => { jme.set({ brainSize: e.target.value }); setTimeout(showBrain, 500); };
 $('brainget').onclick = () => { $('brainget').hidden = true; jme.send({ type: 'brain-get' }); };
 
 function showSettings(v) {
