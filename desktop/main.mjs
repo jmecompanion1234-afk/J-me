@@ -234,6 +234,39 @@ const READ_PAGE = `(() => {
   }
   return out;
 })()`;
+// Who is talking in the room, as its page shows it: the handles of the people in the room's
+// panel beside whom the page is drawing its moving sound mark. Asked a few times a second while
+// the room is open; only a change is passed on. null: the page has no room on it.
+const READ_SPEAKERS = `(() => {
+  const dock = document.querySelector('[data-testid^="SpaceDock"]');
+  if (!dock) return null;
+  const SEL = '[data-testid^="UserAvatar-Container-"]';
+  const out = [];
+  for (const a of dock.querySelectorAll(SEL)) {
+    let cell = a;
+    while (cell.parentElement && cell.parentElement !== dock && cell.parentElement.querySelectorAll(SEL).length === 1) cell = cell.parentElement;
+    if (!cell.querySelector('canvas')) continue;
+    const h = a.getAttribute('data-testid').slice(21);
+    if (/^[A-Za-z0-9_]{1,15}$/.test(h) && !out.includes(h)) out.push(h);
+  }
+  return out.slice(0, 6);
+})()`;
+let spoke = '[]', asking = false;
+setInterval(async () => {
+  if (asking || !win || win.isDestroyed()) return;
+  const room = reader && reader.tabs.room;
+  let who = [];
+  if (room) {
+    asking = true;
+    try { const got = await room.webContents.executeJavaScript(READ_SPEAKERS, true); if (Array.isArray(got)) who = got.filter((h) => typeof h === 'string'); } catch {}
+    asking = false;
+  }
+  const now = JSON.stringify(who);
+  if (now === spoke || !win || win.isDestroyed()) return;
+  spoke = now;
+  win.webContents.send('jme:speaking', who);
+}, 500);
+
 let reading = null;
 async function readOnce() {
   if (!reader || !reading || reading.busy) return;

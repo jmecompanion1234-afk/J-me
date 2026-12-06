@@ -386,6 +386,7 @@ if (desk && desk.reader) {
     desk.reader.read(on);
     note(on ? 'reading new comments on this page: a song asked for becomes a request card, a question a question card' : '');
   };
+  desk.reader.onSpeaking((who) => jme.send({ type: 'speaking', who }));
   desk.reader.onComments((list) => { for (const c of list) jme.send({ type: 'comment', who: c.who, text: c.text }); });
 }
 

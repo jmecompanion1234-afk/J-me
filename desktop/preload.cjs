@@ -44,5 +44,7 @@ contextBridge.exposeInMainWorld('jmeDesktop', {
     read: (on) => ipcRenderer.send('jme:reader-do', on ? 'read-on' : 'read-off'),
     /** new comments: [{ who, text }] */
     onComments: (f) => ipcRenderer.on('jme:comments', (_e, list) => f(list)),
+    /** who the room's page shows as speaking, when it changes: handles, [] for nobody */
+    onSpeaking: (f) => ipcRenderer.on('jme:speaking', (_e, who) => f(who)),
   },
 });

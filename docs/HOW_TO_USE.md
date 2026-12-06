@@ -206,6 +206,12 @@ back. The transcript holds every line of the listen and scrolls; drag its top ed
 taller or shorter (a double-click puts it back). It follows the newest line unless you have
 scrolled up to read. What you chose is kept.
 
+**Who said it.** With a Space open in the page beside the cards and its panel of people
+showing, each line of the transcript begins with the handle of the person the page showed as
+talking while it was said. It is read from the page, not worked out from voices, so a line has
+no name when the page showed nobody, or two people equally. The saved transcript has the names
+too.
+
 **Saving the transcript.** 💾 saves what was said in this listen as a text file, each line with
 its time, followed by the cards that came up and their first link. After you stop listening it
 is still there to save, until the next listen has begun.

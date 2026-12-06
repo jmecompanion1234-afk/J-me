@@ -1,4 +1,5 @@
 import http from 'node:http';
+import { Speakers } from './speakers.ts';
 import { promises as fs, existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
@@ -106,6 +107,9 @@ export async function serve(o: ServeOptions): Promise<Served> {
   const log = new SessionLog(o.sessionsDir, sessionId);
   const started = Date.now();
   const clock = () => (Date.now() - started) / 1000;
+  // who the room's page shows as speaking; a line is written a moment after it was said
+  const speakers = new Speakers();
+  const HEARD_LATE = 0.6;
   const sockets = new Set<WebSocket>();
   const send = (ws: WebSocket, ev: unknown) => { if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(ev)); };
   const broadcast = (ev: unknown) => { for (const ws of sockets) send(ws, ev); };
@@ -546,7 +550,7 @@ export async function serve(o: ServeOptions): Promise<Served> {
               sampleRate: 16000,
               numThreads: 4,
               clock,
-              onSegment: (seg) => void engine.addSegment(seg),
+              onSegment: (seg) => { const who = speakers.during(seg.t0 - HEARD_LATE, seg.t1 - HEARD_LATE); void engine.addSegment(who ? { ...seg, speaker: who } : seg); },
               onStatus: (t) => engine.status(t),
             });
           } catch (e) {
@@ -582,6 +586,7 @@ export async function serve(o: ServeOptions): Promise<Served> {
       else if (msg.type === 'plan-open' && typeof msg.i === 'number') openPlanItem(msg.i);
       else if (msg.type === 'plan-add' && local && typeof msg.id === 'string') planAdd(msg.id);
       else if (msg.type === 'plan-remove' && local && typeof msg.i === 'number') planRemove(msg.i);
+      else if (msg.type === 'speaking' && local && Array.isArray(msg.who)) speakers.now(clock(), msg.who.filter((h: unknown): h is string => typeof h === 'string' && /^[A-Za-z0-9_]{1,15}$/.test(h)).slice(0, 6));
       else if (msg.type === 'comment' && local && typeof msg.text === 'string') void engine.comment(typeof msg.who === 'string' ? msg.who : '', msg.text);
       else if (msg.type === 'start') {
         // The switch flipped on: a new listen starts from an empty queue, in the mode that
