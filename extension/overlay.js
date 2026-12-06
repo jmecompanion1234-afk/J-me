@@ -51,7 +51,7 @@
 .bar.flash{animation:jmeflash 1.2s ease-out 3}
 @keyframes jmeflash{0%{background:#f2403f}100%{background:transparent}}
 .card .t{display:flex;gap:6px;align-items:flex-start}.card .t span{flex:1}
-.card .pin{all:unset;cursor:pointer;color:#8a8f9c;font-size:14px}.card.pinned .pin{color:#f2b84b}
+.card .add{all:unset;cursor:pointer;color:#8a8f9c;font-size:15px;padding:0 5px;line-height:1}.card .add:hover{color:#7bd88f}.card .add.in{color:#7bd88f;cursor:default}.card .add:focus-visible{outline:2px solid #f2b84b;border-radius:3px}.card .pin{all:unset;cursor:pointer;color:#8a8f9c;font-size:14px}.card.pinned .pin{color:#f2b84b}
 .card .why{color:#8a8f9c;font-size:12px;margin-top:2px}
 .dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:#7bd88f;margin-right:6px;vertical-align:middle}
 .res{margin-top:6px;border-top:1px solid #262a33;padding-top:6px;font-size:13px}
@@ -102,13 +102,17 @@ a.ai.here{background:#c792ea;color:#111;padding:4px 10px}.answer{margin-top:6px}
   let svc = 'chatgpt';
   // "Answer here": a frontier model with the user's own key, answering inside the card.
   let frontier = null;
+  // The person's plan (the desktop app): what is in it, so a card can say so and be added to it.
+  let planHas = null;
+  const planKey = (it) => (it.info && (it.info.medium === 'song') ? it.info.title + (it.info.by ? ' by ' + it.info.by : '') : it.text).toLowerCase();
   const hasStorage = typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local;
   const readSettings = (v) => {
     if (v.aiService && SERVICES[v.aiService]) svc = v.aiService;
     if ('frontier' in v) frontier = v.frontier && (v.frontier.key || v.frontier.provider === 'custom') ? v.frontier : null;
+    if ('plan' in v) planHas = v.plan && Array.isArray(v.plan.items) ? new Set(v.plan.items.map((p) => String(p.text).toLowerCase())) : null;
   };
   if (hasStorage) {
-    chrome.storage.local.get(['aiService', 'frontier']).then((v) => { readSettings(v || {}); render(); }).catch(() => {});
+    chrome.storage.local.get(['aiService', 'frontier', 'plan']).then((v) => { readSettings(v || {}); render(); }).catch(() => {});
     chrome.storage.onChanged.addListener((ch) => { const v = {}; for (const k in ch) v[k] = ch[k].newValue; readSettings(v); render(); });
   }
   // The AI's page opens in a small window beside the video, so the tab being listened to keeps
@@ -237,7 +241,7 @@ a.ai.here{background:#c792ea;color:#111;padding:4px 10px}.answer{margin-top:6px}
   let emptyNode = list.querySelector('.empty');
   function cardHtml(it) {
     const ready = (it.results && it.results.length) || it.answer;
-    let html = (it.kind === 'math' ? '<div class="flag">⚠ The numbers do not add up</div>' : '') + `<div class="t">${ready ? '<i class="dot"></i>' : ''}<span>${esc(heading(it))}</span><button class="pin" title="${it.state === 'pinned' ? 'Release it back into the stream' : 'Keep it'}">${it.state === 'pinned' ? '★' : '☆'}</button></div><div class="why">${esc(it.why || '')}</div>`;
+    let html = (it.kind === 'math' ? '<div class="flag">⚠ The numbers do not add up</div>' : '') + `<div class="t">${ready ? '<i class="dot"></i>' : ''}<span>${esc(heading(it))}</span>${planHas ? (planHas.has(planKey(it)) ? '<button class="add in" title="In your plan" disabled>✓</button>' : '<button class="add" title="Add to your plan">＋</button>') : ''}<button class="pin" title="${it.state === 'pinned' ? 'Release it back into the stream' : 'Keep it'}">${it.state === 'pinned' ? '★' : '☆'}</button></div><div class="why">${esc(it.why || '')}</div>`;
     if (it.kind === 'prompt') html += `<div class="hand">${aiLink(it, false)}</div>`;
     if (it.info) html += titleHtml(it, open === it.id);
     if ((it.kind === 'prompt' || it.kind === 'math') && it.answer && open !== it.id) html += `<div class="answer">${esc(it.answer)}</div>`;
@@ -270,11 +274,13 @@ a.ai.here{background:#c792ea;color:#111;padding:4px 10px}.answer{margin-top:6px}
       if (!c) { c = document.createElement('div'); cardNodes.set(it.id, c); c.dataset.sig = ''; }
       c.className = 'card' + (it.state === 'pinned' ? ' pinned' : '') + (it.kind === 'prompt' ? ' prompt' : '') + (it.kind === 'math' ? ' math' : '') + (it.info ? ' title' : '');
       c.style.opacity = (0.4 + 0.6 * it.score).toFixed(2);
-      const sig = [it.state, it.text, it.why, (it.results || []).length, it.answer ? it.answer.length : 0, open === it.id, svcFor(it), !!frontier, it.info ? it.info.title + (it.info.preview || '') : ''].join('\u0001');
+      const sig = [planHas ? planHas.has(planKey(it)) : '', it.state, it.text, it.why, (it.results || []).length, it.answer ? it.answer.length : 0, open === it.id, svcFor(it), !!frontier, it.info ? it.info.title + (it.info.preview || '') : ''].join('\u0001');
       if (c.dataset.sig !== sig) {
         c.dataset.sig = sig;
         c.innerHTML = cardHtml(it);
         if (it.info && it.info.preview) placeAudio(it, c);
+        const add = c.querySelector('.add:not(.in)');
+        if (add) add.onclick = (e) => { e.stopPropagation(); send({ type: 'plan-add', id: it.id }); };
         c.querySelector('.pin').onclick = (e) => { e.stopPropagation(); send({ type: it.state === 'pinned' ? 'unpin' : 'pin', id: it.id }); };
         c.onclick = (e) => {
           if (e.target.tagName === 'AUDIO') return;

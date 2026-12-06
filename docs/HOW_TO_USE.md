@@ -182,6 +182,12 @@ that folder, so each project folder has its own plan, comes back when the folder
 again, and can be written by hand; the folder's documents answer the cards as before. Only
 the playlist link and the song titles go out, to Spotify and the song catalogue.
 
+**The plan as a running list.** Every card has a ＋ beside its star: it adds the card to your
+plan (a song that was just requested, a question to come back to), and shows ✓ once it is
+there. Each thing in "Your plan" has a × that takes it off (it has been played). After a
+change the plan's lines are written again from the list, one thing to a line, so the file in
+the folder says what the list is now; a playlist link becomes its songs, one to a line.
+
 **Pages beside the cards, in tabs.** The reader keeps up to three pages at once, each in a
 tab: the room (🌐), a card's link or video, and your AI. Asking ChatGPT, Claude or Perplexity
 opens in its own tab, so the video or the room stays where it was (a video goes on playing,

@@ -239,6 +239,35 @@ export async function serve(o: ServeOptions): Promise<Served> {
     plan.items = [];
     void setPlan(notes, lines, known, true);
   }
+  // The plan as a running list: a card is added to it (a request that just came in), an item is
+  // taken off (it has been played). The lines are then written again from the items, one to a
+  // line, so the file in the folder says what the list is now; a song keeps its own Spotify
+  // address at the start of its line, which is how it is read back.
+  const lineOf = (it: PlanItem) => (it.kind === 'link' ? it.url ?? it.text : it.kind === 'song' && it.url ? `${it.url}  ${it.text}` : it.text);
+  function planChanged(): void {
+    plan.lines = plan.items.map(lineOf).join('\n').slice(0, 20000);
+    plan.problems = [];
+    savePlan();
+    broadcast(settingsEvent());
+  }
+  function planAdd(id: string): void {
+    const card = engine.queue.snapshot().find((i) => i.id === id) ?? engine.queue.history.find((i) => i.id === id);
+    if (!card || plan.loading) return;
+    const own = card.info?.copy && /^https:\/\/open\.spotify\.com\/track\//.test(card.info.copy) ? card.info.copy : undefined;
+    const it: PlanItem = card.kind === 'song' && card.info
+      ? { kind: 'song', text: card.info.by ? `${card.info.title} by ${card.info.by}` : card.info.title, info: card.info, ...(own ? { url: own } : {}), used: true }
+      : card.kind === 'prompt' ? { kind: 'prompt', text: card.text, used: true } : { kind: 'lookup', text: card.text, used: true };
+    if (plan.items.some((p) => p.kind === it.kind && p.text.toLowerCase() === it.text.toLowerCase())) return;
+    if (plan.items.length >= 300) { engine.status('the plan is full (300 things)'); return; }
+    plan.items.push(it);
+    engine.status(`added to your plan: ${it.text}`);
+    planChanged();
+  }
+  function planRemove(i: number): void {
+    if (!plan.items[i] || plan.loading) return;
+    plan.items.splice(i, 1);
+    planChanged();
+  }
   function openPlanItem(i: number, why?: string): void {
     const it = plan.items[i];
     if (!it) return;
@@ -551,6 +580,8 @@ export async function serve(o: ServeOptions): Promise<Served> {
       else if (msg.type === 'share') engine.share('asked for');
       else if (msg.type === 'plan-set' && local) void setPlan(typeof msg.notes === 'string' ? msg.notes : '', typeof msg.lines === 'string' ? msg.lines : '');
       else if (msg.type === 'plan-open' && typeof msg.i === 'number') openPlanItem(msg.i);
+      else if (msg.type === 'plan-add' && local && typeof msg.id === 'string') planAdd(msg.id);
+      else if (msg.type === 'plan-remove' && local && typeof msg.i === 'number') planRemove(msg.i);
       else if (msg.type === 'comment' && local && typeof msg.text === 'string') void engine.comment(typeof msg.who === 'string' ? msg.who : '', msg.text);
       else if (msg.type === 'start') {
         // The switch flipped on: a new listen starts from an empty queue, in the mode that

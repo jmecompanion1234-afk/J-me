@@ -453,7 +453,14 @@ function renderPlan() {
     b.append(t);
     if (it.used) b.append('✓');
     b.onclick = () => jme.send({ type: 'plan-open', i });
-    li.append(b);
+    // off the list: it has been played, or is not wanted after all
+    const x = document.createElement('button');
+    x.className = 'x';
+    x.textContent = '×';
+    x.title = 'Take it off the plan';
+    x.setAttribute('aria-label', 'Take ' + it.text + ' off the plan');
+    x.onclick = () => jme.send({ type: 'plan-remove', i });
+    li.append(b, x);
     list.append(li);
   });
   if (!planEl.hidden) {

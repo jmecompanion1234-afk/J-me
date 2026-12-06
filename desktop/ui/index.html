@@ -77,6 +77,10 @@
   #shelflist { list-style: none; margin: 0; padding: 0; overflow: auto; min-height: 0; }
   #shelflist button { font: inherit; font-size: 13px; width: 100%; text-align: left; background: transparent; color: #e8e8ec; border: 0; border-radius: 6px; padding: 4px 6px; cursor: pointer; display: flex; gap: 6px; }
   #shelflist button:hover, #shelflist button:focus-visible { background: #1b2030; }
+  #shelflist li { display: flex; align-items: center; }
+  #shelflist button:first-child { min-width: 0; flex: 1; }
+  #shelflist button.x { width: auto; flex: 0 0 auto; color: #6b7080; padding: 4px 8px; }
+  #shelflist button.x:hover { color: #ff8a80; }
   #shelflist button.used { color: #6b7080; }
   #shelflist button span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #plan { position: absolute; inset: 0; background: #0f1115; overflow: auto; padding: 12px 14px 24px; z-index: 10; }
