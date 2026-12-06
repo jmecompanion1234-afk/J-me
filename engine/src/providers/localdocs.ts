@@ -100,7 +100,7 @@ async function walk(dir: string): Promise<string[]> {
   }
   for (const e of entries) {
     // "~$name.docx" is Word's lock file for a document that is open
-    if (e.name.startsWith('.') || e.name.startsWith('~$') || e.name === 'node_modules') continue;
+    if (e.name.startsWith('.') || e.name.startsWith('~$') || e.name === 'node_modules' || e.name === 'J-me plan.md') continue;
     const p = path.join(dir, e.name);
     if (e.isDirectory()) out.push(...(await walk(p)));
     else if (READABLE.test(e.name)) out.push(p);

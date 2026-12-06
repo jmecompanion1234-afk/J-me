@@ -284,6 +284,11 @@ export class Engine {
         // A prompt is answered by the local brain (when allowed) AND searched, so the card has
         // links even where the brain is slow; the "ask your AI" button needs nothing fetched.
         const jobs: Promise<void>[] = [];
+        if (item.sources?.[0] === 'plan') {
+          // A link from the plan is its own result.
+          this.queue.markReady(item.id, this.now);
+          return;
+        }
         if (item.kind === 'math' || item.info?.medium === 'app') {
           // The calculator already answered; nothing to fetch.
           item.results = [];
@@ -308,6 +313,11 @@ export class Engine {
         if (title && this.opts.fetchWeb) {
           // (a request from the chat comes with its song already found)
           info = item.info ?? (await (this.opts.titles ?? titleLookup)(item.text, title).catch(() => null));
+          if (info && info.source === 'spotify' && !info.art) {
+            // A song from a playlist knows its own page; the catalogue adds the cover and the year.
+            const more = await (this.opts.titles ?? titleLookup)(item.text, 'song').catch(() => null);
+            if (more) info = { ...more, links: info.links, copy: info.copy, copyLabel: info.copyLabel, preview: info.preview ?? more.preview, source: info.source };
+          }
           if (info) {
             item.info = info;
             sources.push(info.source);
@@ -421,6 +431,24 @@ export class Engine {
     item.sources = ['j-me'];
     this.queue.pin(item.id, this.now);
     this.queue.markReady(item.id, this.now);
+    return item;
+  }
+
+/** Something the person got ready ahead (a song from the playlist, a topic, a question, a
+   *  link): its card goes up pinned, when they open it or when the talk comes to it. */
+  prepared(it: { kind: 'song' | 'prompt' | 'link' | 'lookup'; text: string; url?: string; info?: TitleInfo }, why = 'from your plan'): QueueItem | undefined {
+    if (it.kind === 'prompt') return this.ask(it.text, 'you, in your plan');
+    const [item] = this.queue.admit([{ kind: it.kind === 'song' ? 'song' : 'lookup', text: it.text, why, confidence: 1 }], [], this.now, true);
+    if (!item) return this.queue.snapshot().find((i) => i.text === it.text);
+    if (it.info) item.info = it.info;
+    this.queue.pin(item.id, this.now);
+    if (it.kind === 'link' && it.url) {
+      item.results = [{ title: it.text, url: it.url, snippet: '', source: 'plan' }];
+      item.images = [];
+      item.videos = [];
+      item.sources = ['plan'];
+      this.queue.markReady(item.id, this.now);
+    } else this.stage(item);
     return item;
   }
 

@@ -40,6 +40,7 @@ try {
     localBrainDir: env.JME_BRAIN ?? path.join(data, 'models', 'brain'),
     sessionsDir: path.join(data, 'sessions'),
     settingsFile,
+    planFile: path.join(data, 'plan.json'),
     mode: 'media',
     logQueue: false,
     engine: { anticipator: { ...(model ? { model } : {}), ...(env.JME_OLLAMA ? { host: env.JME_OLLAMA } : {}) } },

@@ -407,3 +407,55 @@ jme.on((ev) => {
     if (it.info) caption(it.info.medium === 'app' ? 'share' : it.info.medium === 'movie' ? 'movie' : it.info.medium === 'show' ? 'show' : 'song');
   }
 });
+
+// ---- the plan: what was got ready before the room opened ----
+// A playlist, topics, questions and links, written one to a line. The engine reads them into
+// items (a playlist into its songs); they wait above the cards, and one goes up as a card when
+// it is picked here or when the talk comes to it.
+const planEl = $('plan');
+const ICON = { song: '♪', prompt: '?', link: '🔗', lookup: '🔎' };
+let planOpen = false;
+function renderPlan() {
+  const p = jme.settings.plan || { notes: '', lines: '', items: [], problems: [] };
+  const n = p.items.length, left = p.items.filter((i) => !i.used).length;
+  $('shelf').hidden = !n;
+  $('shelfcount').textContent = '📋 Your plan: ' + (left === n ? n + (n === 1 ? ' thing' : ' things') + ' ready' : left + ' of ' + n + ' still to come');
+  const find = $('shelffind').value.trim().toLowerCase();
+  const list = $('shelflist');
+  list.textContent = '';
+  p.items.forEach((it, i) => {
+    if (find && !it.text.toLowerCase().includes(find)) return;
+    const li = document.createElement('li'), b = document.createElement('button'), t = document.createElement('span');
+    b.className = it.used ? 'used' : '';
+    b.title = it.used ? 'Already up: put it up again' : 'Put its card up';
+    b.append((ICON[it.kind] || '') + ' ');
+    t.textContent = it.text;
+    b.append(t);
+    if (it.used) b.append('✓');
+    b.onclick = () => jme.send({ type: 'plan-open', i });
+    li.append(b);
+    list.append(li);
+  });
+  if (!planEl.hidden) {
+    const st = $('planstate');
+    st.className = p.problems && p.problems.length ? 'bad' : '';
+    st.textContent = p.loading ? 'Reading the plan…' : p.problems && p.problems.length ? 'Could not read: ' + p.problems.join(' · ') : n ? n + (n === 1 ? ' thing is' : ' things are') + ' ready (' + ['song', 'prompt', 'link', 'lookup'].map((k) => [p.items.filter((i) => i.kind === k).length, k]).filter((x) => x[0]).map((x) => x[0] + ' ' + ({ song: 'song', prompt: 'question', link: 'link', lookup: 'lookup' })[x[1]] + (x[0] === 1 ? '' : 's')).join(', ') + ').' : '';
+    $('planwhere').textContent = p.file ? 'Kept in your documents folder as “' + p.file.split(/[\\/]/).pop() + '”: each project folder has its own plan, and the file can be written by hand. Choose the folder in settings.' : 'Choose a documents folder in settings and the plan is kept in it, one plan to a project folder.';
+  }
+}
+$('planbtn').onclick = () => {
+  const p = jme.settings.plan || {};
+  planEl.hidden = false;
+  $('plannotes').value = p.notes || '';
+  $('planlines').value = p.lines || '';
+  renderPlan();
+  $('planlines').focus();
+};
+$('closeplan').onclick = () => { planEl.hidden = true; $('planbtn').focus(); };
+$('plansave').onclick = () => jme.send({ type: 'plan-set', notes: $('plannotes').value, lines: $('planlines').value });
+$('planclear').onclick = () => { $('plannotes').value = ''; $('planlines').value = ''; $('plansave').click(); };
+$('shelfhead').onclick = () => { planOpen = !planOpen; $('shelfbody').hidden = !planOpen; $('shelfhead').setAttribute('aria-expanded', String(planOpen)); };
+$('shelffind').oninput = renderPlan;
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !planEl.hidden) $('closeplan').click(); });
+jme.on((ev) => { if (ev.type === 'settings') renderPlan(); });
+renderPlan();

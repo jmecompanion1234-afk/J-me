@@ -5,6 +5,8 @@
 //       [--brain builtin|ollama|auto] [--brain-dir DIR]   which brain; builtin downloads the model
 //                                            into DIR first when it is not there (GBs, once)
 //   node tools/desktop_test.mjs --demo [--seconds 120]   play the built-in demo (muted) and check its captions
+//       [--plan]                             write a plan in a project folder (a playlist, a song, a question, a link),
+//                                            and check the shelf, the cards and the file in the folder
 //       [--chat]                             open a stand-in for a live post's replies in the reader, switch
 //                                            comment reading on, and check that song requests become cards
 //       [--no-ollama]                        as on a machine without Ollama (the first-run screen shows)
@@ -175,6 +177,54 @@ try {
     const after = await bounds();
     console.log('reader closed:', JSON.stringify(after));
     if (after.width !== before.width || after.x !== before.x) fail('the window did not go back to where it was');
+  }
+
+  if (argv.includes('--plan')) {
+    // A plan in a project folder: a playlist, a song, a question, a link and a topic.
+    const os = await import('node:os');
+    const fsx = await import('node:fs');
+    const folder = fsx.mkdtempSync(path.join(os.tmpdir(), 'jme-project-'));
+    fsx.writeFileSync(path.join(folder, 'notes.txt'), 'The indemnity clause caps liability at twelve months of fees.\n');
+    await page.evaluate((d) => window.jme.set({ docsDir: d }), folder);
+    await page.waitForFunction((d) => window.jme.settings.docsDir === d && window.jme.settings.plan && !window.jme.settings.plan.loading, folder, { timeout: 20000 });
+    await page.click('#planbtn');
+    await page.fill('#plannotes', 'A song request night with a co-host.');
+    await page.fill('#planlines', ['https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M', 'Dreams - Fleetwood Mac', 'Is the 2019 figure still right?', 'https://example.com/agenda', 'the indemnity clause'].join('\n'));
+    await page.click('#plansave');
+    await page.waitForFunction(() => { const p = window.jme.settings.plan; return p && !p.loading && p.items.length > 4; }, null, { timeout: 60000 });
+    const p = await page.evaluate(() => window.jme.settings.plan);
+    console.log('  plan: ' + p.items.length + ' items; ' + (await page.textContent('#planstate')));
+    if (p.problems.length) fail('the plan had problems: ' + p.problems.join('; '));
+    const kinds = (k) => p.items.filter((i) => i.kind === k).length;
+    if (kinds('song') < 10) fail('the playlist did not open into its songs');
+    if (kinds('prompt') !== 1 || kinds('link') !== 1 || kinds('lookup') !== 1) fail('the question, the link and the topic were not sorted: ' + JSON.stringify(p.items.slice(-4)));
+    const file = path.join(folder, 'J-me plan.md');
+    if (!fsx.existsSync(file)) fail('the plan was not written into the project folder');
+    else console.log('  plan file: ' + fsx.readFileSync(file, 'utf8').split('\n').filter(Boolean).slice(0, 4).join(' | '));
+    await shot('7-plan');
+    await page.click('#closeplan');
+    await page.click('#shelfhead');
+    await page.fill('#shelffind', 'dreams');
+    await page.click('#shelflist button');
+    await page.fill('#shelffind', '');
+    await page.click('#shelflist button');   // the playlist's first song
+    await page.fill('#shelffind', 'agenda');
+    await page.click('#shelflist button');
+    await page.fill('#shelffind', '');
+    await page.waitForTimeout(9000);
+    const cards = (await panel()).cards;
+    for (const c of cards) console.log('  plan card: ' + c.text + '   (' + c.why + ')');
+    if (!cards.some((c) => /Dreams.*Fleetwood Mac/.test(c.text))) fail('the song picked from the plan did not get its card');
+    if (!cards.some((c) => /example\.com\/agenda/.test(c.text))) fail('the link picked from the plan did not get its card');
+    if ((await page.evaluate(() => window.jme.settings.plan.items.filter((i) => i.used).length)) !== 3) fail('the picked items were not marked');
+    await shot('8-shelf');
+    // another project folder has its own (empty) plan; coming back brings this one, without fetching again
+    const other = fsx.mkdtempSync(path.join(os.tmpdir(), 'jme-project-'));
+    await page.evaluate((d) => window.jme.set({ docsDir: d }), other);
+    await page.waitForFunction(() => window.jme.settings.plan.items.length === 0, null, { timeout: 20000 });
+    await page.evaluate((d) => window.jme.set({ docsDir: d }), folder);
+    await page.waitForFunction((n) => window.jme.settings.plan.items.length === n, p.items.length, { timeout: 20000 }).catch(() => fail('the folder\'s plan did not come back with the folder'));
+    await page.evaluate(() => window.jme.set({ docsDir: '' }));
   }
 
   if (argv.includes('--chat')) {

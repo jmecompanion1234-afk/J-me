@@ -170,6 +170,18 @@ on your own screen is read, and nothing is posted. It reads the page as X lays i
 so it can stop working when X changes its pages. Requests made out loud work as before. A
 song card's **Copy Spotify link** puts the link on the clipboard, to send to a co-host.
 
+**Getting ready (the plan).** 📋 opens a page for what you want on hand before a Space, a
+meeting or a recording. A few lines on what it is, which the brain reads as it listens, and
+then your plan, one thing on a line: a link to a public Spotify playlist, album or track
+(every song on it, each with its own Spotify link to copy), a song ("Clocks by Coldplay"), a
+question (it goes to the AI), a link, or anything else, which is looked up. They wait in
+"Your plan" above the cards, with a box to find one. Pick one and its card goes up, pinned;
+when the talk comes to one (the song's title is said, the topic comes up) its card goes up by
+itself. With a documents folder chosen in settings, the plan is the file `J-me plan.md` in
+that folder, so each project folder has its own plan, comes back when the folder is chosen
+again, and can be written by hand; the folder's documents answer the cards as before. Only
+the playlist link and the song titles go out, to Spotify and the song catalogue.
+
 **The demo.** "▶ Play the demo" (on the line under the switch the first time, on the welcome
 screen, and under ⚙) plays a recorded conversation of about two and a half minutes out loud and through J-me exactly
 as a video or a call would be heard. Nothing on J-me's side is staged: the cards are what it

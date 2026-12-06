@@ -58,6 +58,32 @@
   #note { display: none; padding: 6px 10px; font-size: 12px; color: #f2b84b; border-bottom: 1px solid #262a33; }
   #note.on { display: block; }
   #jme-root { flex: 1; min-height: 0; }
+  /* the plan: what was got ready ahead, waiting above the cards */
+  #shelf { border-bottom: 1px solid #262a33; display: flex; flex-direction: column; max-height: 45%; min-height: 0; }
+  #shelf[hidden] { display: none; }
+  #shelfhead { font: inherit; font-size: 12.5px; color: #8a8f9c; background: transparent; border: 0; padding: 6px 10px; display: flex; gap: 6px; cursor: pointer; text-align: left; }
+  #shelfhead:hover { color: #e8e8ec; }
+  #shelfhead span:first-child { flex: 1; }
+  #shelfhead[aria-expanded=true] .tw { transform: rotate(180deg); }
+  #shelfbody { display: flex; flex-direction: column; min-height: 0; padding: 0 10px 8px; }
+  #shelfbody[hidden] { display: none; }
+  #shelffind { background: #171a21; margin-bottom: 6px; }
+  #shelflist { list-style: none; margin: 0; padding: 0; overflow: auto; min-height: 0; }
+  #shelflist button { font: inherit; font-size: 13px; width: 100%; text-align: left; background: transparent; color: #e8e8ec; border: 0; border-radius: 6px; padding: 4px 6px; cursor: pointer; display: flex; gap: 6px; }
+  #shelflist button:hover, #shelflist button:focus-visible { background: #1b2030; }
+  #shelflist button.used { color: #6b7080; }
+  #shelflist button span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #plan { position: absolute; inset: 0; background: #0f1115; overflow: auto; padding: 12px 14px 24px; z-index: 10; }
+  #plan header { display: flex; align-items: center; margin-bottom: 6px; }
+  #plan h1 { font-size: 16px; margin: 0; flex: 1; }
+  #plan p { margin: 4px 0 8px; color: #8a8f9c; font-size: 12px; }
+  #plan label.f { display: block; color: #8a8f9c; font-size: 12px; margin: 8px 0 2px; }
+  #plan textarea { display: block; width: 100%; box-sizing: border-box; font: inherit; font-size: 13px; background: #171a21; color: #e8e8ec; border: 1px solid #262a33; border-radius: 6px; padding: 6px 8px; resize: vertical; }
+  #plan textarea:focus-visible { outline: 2px solid #f2b84b; outline-offset: 1px; }
+  #plan .row { display: flex; gap: 6px; align-items: center; margin-top: 8px; }
+  #plan button.b { font: inherit; font-size: 13px; background: #f2b84b; color: #111; border: 0; border-radius: 6px; padding: 5px 10px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+  #plan button.b.ghost { background: transparent; color: #8a8f9c; border: 1px solid #262a33; }
+  #planstate.bad { color: #ff8a80; }
   /* the demo: a recorded conversation played through J-me, with a line on what just happened */
   #demohint { display: none; padding: 6px 10px; font-size: 12.5px; color: #8a8f9c; border-bottom: 1px solid #262a33; }
   #demohint.on { display: flex; gap: 8px; align-items: center; }
@@ -101,6 +127,7 @@
       <option value="both">Both (a call: them and me)</option>
     </select>
     <span class="lvl" title="What the ear is hearing"><i id="lvl"></i></span>
+    <button class="ic" id="planbtn" title="Get ready: your plan (a playlist, topics, questions, links)" aria-label="Get ready: your plan">📋</button>
     <button class="ic desk" id="openpage" title="Open a web page beside the cards (X, a chat, anything)" aria-label="Open a web page beside the cards">🌐</button>
     <button class="ic desk" id="ontop" title="Stay on top of other windows">📌</button>
     <button class="ic" id="gear" title="Settings">⚙</button>
@@ -108,7 +135,31 @@
   <div id="note"></div>
   <div id="demohint"><span>New here? See J-me work on a recorded conversation.</span><button class="pill" id="demoplay">▶ Play the demo (2½ min)</button><button class="pill x" id="demohide" title="Hide this" aria-label="Hide this">×</button></div>
   <div id="demobar" role="status" aria-live="polite"><b>DEMO</b><span id="democap"></span><button class="pill" id="demostop">End demo</button></div>
+  <div id="shelf" hidden>
+    <button id="shelfhead" aria-expanded="false"><span id="shelfcount"></span><span class="tw">▾</span></button>
+    <div id="shelfbody" hidden>
+      <input type="text" id="shelffind" placeholder="Find in your plan" spellcheck="false" autocomplete="off" aria-label="Find in your plan">
+      <ul id="shelflist"></ul>
+    </div>
+  </div>
   <div id="jme-root"></div>
+
+  <div id="plan" hidden>
+    <header><h1>Get ready</h1><button class="ic" id="closeplan" title="Close">×</button></header>
+    <p>What you want on hand before the room opens. Each thing waits in your plan, at the top of the cards; its card goes up when you pick it, or by itself when the talk comes to it.</p>
+    <label class="f" for="plannotes">What this is (the brain reads this as it listens)</label>
+    <textarea id="plannotes" rows="3" spellcheck="true" placeholder="A song request Space: 90s R&B night, with a co-host. / The Q3 budget review with the finance team."></textarea>
+    <label class="f" for="planlines">Your plan, one thing on a line</label>
+    <textarea id="planlines" rows="11" spellcheck="false" placeholder="https://open.spotify.com/playlist/…   (a public playlist: every song on it)
+Clocks by Coldplay
+Is the 2019 figure still right?
+https://example.com/agenda
+the indemnity clause"></textarea>
+    <p class="hint">A Spotify playlist, album or track link · a song (“title by artist”) · a question, which goes to the AI · a link · anything else is looked up.</p>
+    <div class="row"><button class="b" id="plansave">Save the plan</button><button class="b ghost" id="planclear">Clear it</button></div>
+    <p id="planstate" role="status" aria-live="polite"></p>
+    <p id="planwhere" class="hint"></p>
+  </div>
 
   <div id="settings" hidden>
     <header><h1>J-me settings</h1><button class="ic" id="closeset" title="Close">×</button></header>

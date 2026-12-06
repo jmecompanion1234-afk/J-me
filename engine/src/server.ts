@@ -1,5 +1,5 @@
 import http from 'node:http';
-import { promises as fs, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { promises as fs, existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 import { WebSocketServer, type WebSocket } from 'ws';
@@ -10,6 +10,7 @@ import { SessionLog, newSessionId } from './session_log.ts';
 import { LocalDocs } from './providers/localdocs.ts';
 import { frontierAnswer, type FrontierSettings } from './frontier.ts';
 import { ensureSpeechModels, haveSpeechModels } from './models.ts';
+import { PLAN_FILE, parsePlanText, planItemSaid, planText, readPlan, type PlanItem } from './plan.ts';
 import { downloadedModel, downloadModel, loadLocalBrain, suitableModel } from './localbrain.ts';
 import type { Chat } from './brain.ts';
 
@@ -27,6 +28,8 @@ export interface ServeOptions {
   statics?: Record<string, string>;
   /** where the settings live (a JSON file); absent: in memory, for this run only */
   settingsFile?: string;
+  /** where the plan (what was got ready ahead) is kept; without it the plan lasts as long as the server */
+  planFile?: string;
   /** when the port is taken, take any free one instead of failing */
   portFallback?: boolean;
   /** where the built-in brain's model file lives; absent: Ollama is the only brain */
@@ -162,6 +165,7 @@ export async function serve(o: ServeOptions): Promise<Served> {
       ear: earOk ? 'ready' : earFailed ? 'failed' : 'getting',
       brain: settings.brain ?? 'auto',
       brainInfo: { builtin: !!o.localBrainDir, downloaded: o.localBrainDir ? (downloadedModel(o.localBrainDir)?.name ?? null) : null, downloading: brainDownload, active: brainName, note: brainNote, checked: brainChecked },
+      plan: { file: planFolderFile(), notes: plan.notes, lines: plan.lines, loading: plan.loading, problems: plan.problems, items: plan.items.map((i) => ({ kind: i.kind, text: i.text, used: !!i.used })) },
       frontier: settings.frontier ? { ...settings.frontier, key: settings.frontier.key ? KEY_MASK : '' } : null,
     },
   });
@@ -169,7 +173,82 @@ export async function serve(o: ServeOptions): Promise<Served> {
   // ---- the engine: rebuilt when a listen starts in another mode (room / media) ----
   let mode = o.mode;
   let context: string | undefined;
+  // ---- the plan: what was got ready before the room opened ----
+  // With a documents folder chosen, the plan is a file in it ("J-me plan.md"), so each project
+  // folder carries its own: choosing the folder brings its plan, and the file can be written by
+  // hand. With no folder it is kept with the settings. The songs a playlist opened into are
+  // remembered beside the settings, so a plan that has not changed is not fetched again.
+  const plan: { notes: string; lines: string; items: PlanItem[]; problems: string[]; loading: boolean } = { notes: '', lines: '', items: [], problems: [], loading: false };
+  type Kept = { notes: string; lines: string; items: PlanItem[] };
+  const planFolderFile = () => (settings.docsDir ? path.join(settings.docsDir, PLAN_FILE) : '');
+  const keptPlans = (): Record<string, Kept> => {
+    if (!o.planFile) return {};
+    try { const all = JSON.parse(readFileSync(o.planFile, 'utf8')) as Record<string, Kept>; return all && typeof all === 'object' ? all : {}; } catch { return {}; }
+  };
+  const savePlan = (folderToo = true) => {
+    const where = planFolderFile();
+    try {
+      if (where && folderToo) {
+        if (plan.notes.trim() || plan.lines.trim() || existsSync(where)) writeFileSync(where, planText(plan.notes, plan.lines));
+      }
+      if (o.planFile) {
+        const all = keptPlans();
+        all[settings.docsDir ?? ''] = { notes: plan.notes, lines: plan.lines, items: plan.items.map(({ used, ...i }) => i) };
+        mkdirSync(path.dirname(o.planFile), { recursive: true });
+        writeFileSync(o.planFile, JSON.stringify(all, null, 2) + '\n');
+      }
+    } catch (e) { o.log(`  ! could not save the plan: ${e instanceof Error ? e.message : String(e)}`); }
+  };
+  let planLoad = 0;
+  async function setPlan(notes: string, lines: string, known?: PlanItem[], fromFile = false): Promise<void> {
+    const mine = ++planLoad;
+    plan.notes = notes.slice(0, 2000);
+    const same = lines.slice(0, 20000) === plan.lines && (plan.items.length > 0 || !lines.trim());
+    plan.lines = lines.slice(0, 20000);
+    plan.loading = false;
+    if (known) { plan.items = known.map((i) => ({ ...i, used: false })); plan.problems = []; }
+    else if (!same) {
+      plan.loading = true;
+      plan.problems = [];
+      plan.items = [];
+      broadcast(settingsEvent());
+      const read = await readPlan(plan.lines, (t) => engine.status(t)).catch((e) => ({ items: [] as PlanItem[], problems: [e instanceof Error ? e.message : String(e)] }));
+      if (mine !== planLoad) return;
+      plan.items = read.items;
+      plan.problems = read.problems;
+      plan.loading = false;
+      const n = plan.items.length;
+      engine.status(n ? `${n} thing${n === 1 ? '' : 's'} ready in your plan` : 'the plan is empty');
+    }
+    savePlan(!fromFile);
+    broadcast(settingsEvent());
+  }
+  /** The plan that goes with the documents folder as it is now (at the start, and when the folder changes). */
+  function loadPlan(): void {
+    const where = planFolderFile();
+    const kept = keptPlans()[settings.docsDir ?? ''];
+    let notes = '', lines = '';
+    if (where) {
+      try { ({ notes, lines } = parsePlanText(readFileSync(where, 'utf8'))); } catch {}
+    } else if (kept) { notes = String(kept.notes ?? ''); lines = String(kept.lines ?? ''); }
+    const known = kept && kept.lines === lines.slice(0, 20000) && Array.isArray(kept.items) ? kept.items : !lines.trim() ? [] : undefined;
+    plan.lines = '';
+    plan.items = [];
+    void setPlan(notes, lines, known, true);
+  }
+  function openPlanItem(i: number, why?: string): void {
+    const it = plan.items[i];
+    if (!it) return;
+    engine.prepared(it, why);
+    it.used = true;
+    broadcast(settingsEvent());
+  }
+
   const onEvent = (ev: EngineEvent) => {
+    // The talk came to something on the shelf: its card goes up.
+    if (ev.type === 'segment' && plan.items.length) {
+      plan.items.forEach((it, i) => { if (!it.used && planItemSaid(it, ev.segment.text)) openPlanItem(i, 'from your plan: it just came up'); });
+    }
     // With no brain the status line has already said so; the same failure every 15 seconds adds nothing.
     if (ev.type === 'error' && brainChecked && !brainName && ev.text.startsWith('anticipator:')) return;
     if (o.logQueue !== false || ev.type !== 'queue') log.write(ev);
@@ -199,6 +278,7 @@ export async function serve(o: ServeOptions): Promise<Served> {
   }
   applySettings();
   // The folder is read while the window opens: a shelf of PDFs takes a while.
+  loadPlan();
   void loadDocs().then(() => broadcast(settingsEvent()), (e) => o.log(`  ! documents: ${e instanceof Error ? e.message : String(e)}`));
   const ticker = setInterval(() => engine.tick(clock()), 1000);
   ticker.unref();
@@ -297,7 +377,7 @@ export async function serve(o: ServeOptions): Promise<Served> {
       else if (k === 'model' && typeof v === 'string' && v.trim()) { settings.model = v.trim(); recheckBrain = true; }
       else if (k === 'brain' && (v === 'auto' || v === 'ollama' || v === 'builtin')) { settings.brain = v; recheckBrain = true; }
       else if (k === 'welcomed' && typeof v === 'boolean') settings.welcomed = v;
-      else if (k === 'docsDir' && typeof v === 'string') { settings.docsDir = v.trim() || undefined; reloadDocs = true; }
+      else if (k === 'docsDir' && typeof v === 'string') { const was = settings.docsDir; settings.docsDir = v.trim() || undefined; reloadDocs = true; if (was !== settings.docsDir) loadPlan(); }
       else if (k === 'frontier') {
         const f = v as FrontierSettings | null;
         if (!f || !f.provider) settings.frontier = null;
@@ -437,7 +517,7 @@ export async function serve(o: ServeOptions): Promise<Served> {
         live.push(new Float32Array(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength)));
         return;
       }
-      let msg: { type: string; id?: string; text?: string; who?: string; mode?: string; context?: string; values?: Record<string, unknown> };
+      let msg: { type: string; id?: string; text?: string; who?: string; notes?: string; lines?: string; i?: number; mode?: string; context?: string; values?: Record<string, unknown> };
       try {
         msg = JSON.parse(data.toString());
       } catch {
@@ -456,12 +536,16 @@ export async function serve(o: ServeOptions): Promise<Served> {
       else if (msg.type === 'brain-get' && local) getBrain();
       else if (msg.type === 'ear-get' && local) ensureEar();
       else if (msg.type === 'share') engine.share('asked for');
+      else if (msg.type === 'plan-set' && local) void setPlan(typeof msg.notes === 'string' ? msg.notes : '', typeof msg.lines === 'string' ? msg.lines : '');
+      else if (msg.type === 'plan-open' && typeof msg.i === 'number') openPlanItem(msg.i);
       else if (msg.type === 'comment' && local && typeof msg.text === 'string') void engine.comment(typeof msg.who === 'string' ? msg.who : '', msg.text);
       else if (msg.type === 'start') {
         // The switch flipped on: a new listen starts from an empty queue, in the mode that
         // suits the source (the room decays faster than a podcast).
         const want = msg.mode === 'room' || msg.mode === 'media' ? msg.mode : mode;
-        const ctx = typeof msg.context === 'string' && msg.context.trim() ? msg.context.trim().slice(0, 1200) : undefined;
+        // what is playing, from the page; or what the person wrote this is for, in the plan
+        const ctx = typeof msg.context === 'string' && msg.context.trim() ? msg.context.trim().slice(0, 1200) : plan.notes.trim() ? `The person's own notes on what this is: ${plan.notes.trim().slice(0, 1100)}` : undefined;
+        for (const it of plan.items) it.used = false;
         engine.reset();
         if (want !== mode || ctx !== context) {
           mode = want;

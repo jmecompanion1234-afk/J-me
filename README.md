@@ -93,7 +93,8 @@ Then:
   a call. `Ctrl+Shift+J` shows or hides it from anywhere, `Ctrl+Shift+L` starts or stops
   listening. A card's link opens inside J-me, beside the cards, in a small built-in reader (or
   in your own browser, if you prefer). Settings (⚙) hold the brain, your documents folder (PDF
-  and Word files too), the hand-off AI and the optional API key. For a live room (a Space on X, a stream with a chat),
+  and Word files too), the hand-off AI and the optional API key. 📋 is the plan: a playlist, topics, questions and links got ready
+  ahead, kept in the documents folder so each project has its own, and put up as cards when picked or when the talk comes to them. For a live room (a Space on X, a stream with a chat),
   🌐 opens the page beside the cards and 💬 turns the song requests in its comments into
   cards. **▶ Play the demo** runs a
   recorded conversation through J-me and explains each kind of card as it appears. Capturing the computer's sound works on Windows so far; the
