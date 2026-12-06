@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>You're invited · J-me</title>
+<meta name="description" content="An invitation to a live room hosted with J-me, the private, on-device &quot;pull that up&quot; for any conversation.">
+<meta property="og:title" content="You're invited to a room hosted with J-me">
+<meta property="og:description" content="Songs, links and answers come up on screen as they are mentioned. Listen along with J-me on your own machine.">
+<meta name="referrer" content="no-referrer">
+<style>
+  /* The invitation is read from the part of the address after #, which browsers do not send
+     anywhere: this page is the same file for everyone, and it loads nothing else. */
+  :root { color-scheme: dark; --bg: #0f1115; --card: #171a21; --line: #262a33; --ink: #e8e8ec; --dim: #9aa0ad; --amber: #f2b84b; --green: #7bd88f; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.5 system-ui, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 620px; margin: 0 auto; padding: 28px 18px 48px; }
+  .brand { display: flex; align-items: baseline; gap: 10px; margin-bottom: 22px; }
+  .brand b { font-size: 20px; letter-spacing: .2px; }
+  .brand span { color: var(--dim); font-size: 14px; }
+  .inv { border: 1px solid var(--line); border-left: 4px solid var(--amber); border-radius: 12px; background: var(--card); padding: 20px 20px 22px; }
+  .inv .eyebrow { color: var(--amber); font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: .8px; margin: 0 0 6px; }
+  h1 { font-size: clamp(24px, 6vw, 34px); line-height: 1.15; margin: 0 0 10px; overflow-wrap: anywhere; }
+  .meta { margin: 0; padding: 0; list-style: none; color: var(--dim); font-size: 15px; }
+  .meta li { overflow-wrap: anywhere; }
+  .meta b { color: var(--ink); font-weight: 600; }
+  .words { margin: 12px 0 0; overflow-wrap: anywhere; }
+  .go { margin-top: 18px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  a.btn { display: inline-block; font-weight: 700; text-decoration: none; border-radius: 8px; padding: 10px 16px; background: var(--amber); color: #111; }
+  a.btn.second { background: transparent; color: var(--ink); border: 1px solid #3a4050; font-weight: 600; }
+  a.btn:hover { filter: brightness(1.08); }
+  a.btn:focus-visible, a:focus-visible { outline: 2px solid var(--amber); outline-offset: 3px; }
+  .where { color: var(--dim); font-size: 13px; overflow-wrap: anywhere; }
+  h2 { font-size: 18px; margin: 34px 0 8px; }
+  p { margin: 0 0 12px; }
+  .dim { color: var(--dim); }
+  ol.how { margin: 0 0 16px; padding: 0; list-style: none; counter-reset: n; }
+  ol.how li { counter-increment: n; position: relative; padding: 8px 0 8px 38px; border-top: 1px solid var(--line); }
+  ol.how li:first-child { border-top: 0; }
+  ol.how li::before { content: counter(n); position: absolute; left: 0; top: 9px; width: 24px; height: 24px; border-radius: 50%; background: #1b2030; color: var(--green); font-size: 13px; font-weight: 700; display: grid; place-items: center; }
+  footer { margin-top: 30px; padding-top: 14px; border-top: 1px solid var(--line); color: var(--dim); font-size: 13px; }
+  footer a { color: var(--dim); }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <div class="brand"><b>J-me</b><span>a private “pull that up” for any conversation</span></div>
+
+  <section class="inv" id="inv" hidden aria-labelledby="title">
+    <p class="eyebrow">You’re invited</p>
+    <h1 id="title"></h1>
+    <ul class="meta">
+      <li id="hostrow" hidden>Hosted by <b id="host"></b></li>
+      <li id="whenrow" hidden>When: <b id="when"></b></li>
+    </ul>
+    <p class="words" id="words" hidden></p>
+    <div class="go" id="go" hidden>
+      <a class="btn" id="join" rel="noopener noreferrer">Join the room</a>
+      <span class="where" id="where"></span>
+    </div>
+  </section>
+
+  <h2 id="lead">This room is hosted with J-me</h2>
+  <p>J-me listens along and puts the thing that was just mentioned on screen: the song with its links, the article, the picture, the answer to the question someone asked. The host sees it as they talk. You can have the same thing beside you while you listen.</p>
+  <ol class="how">
+    <li><b>Get J-me</b> for Windows and open it. It is free and open source, with no account.</li>
+    <li><b>Join the room</b> as you normally would, on this computer.</li>
+    <li><b>Flip the switch.</b> J-me hears what your computer is playing and the cards start coming up.</li>
+  </ol>
+  <div class="go">
+    <a class="btn" id="get" href="https://github.com/jmecompanion1234-afk/J-me/releases/latest">Get J-me for Windows</a>
+    <a class="btn second" href="https://github.com/jmecompanion1234-afk/J-me">See it on GitHub</a>
+  </div>
+  <p class="dim" style="margin-top:14px">It runs on your own machine: the listening and the thinking happen there, and the sound never leaves it. Only the lookups for the cards go out.</p>
+
+  <footer>This invitation was made by the host. It is carried in the link itself; nothing about you or the room is stored by this page. <a href="https://github.com/jmecompanion1234-afk/J-me">J-me</a> is MIT licensed.</footer>
+</main>
+<script>
+(() => {
+  const p = new URLSearchParams(location.hash.replace(/^#/, ''));
+  const get = (k, max) => (p.get(k) || '').replace(/\s+/g, ' ').trim().slice(0, max);
+  const title = get('t', 120), host = get('h', 60), when = get('w', 80), words = get('n', 280);
+  let link = null;
+  try { const u = new URL(get('l', 500)); if (u.protocol === 'https:') link = u; } catch {}
+  if (!title && !host && !link) return;      // no invitation: the page is J-me's own
+  const $ = (id) => document.getElementById(id);
+  const show = (row, id, text) => { if (!text) return; $(id).textContent = text; $(row).hidden = false; };
+  $('title').textContent = title || (host ? 'A room with ' + host : 'A live room');
+  show('hostrow', 'host', host);
+  show('whenrow', 'when', when);
+  show('words', 'words', words);
+  if (link) { $('join').href = link.href; $('where').textContent = 'opens ' + link.hostname.replace(/^www\./, ''); $('go').hidden = false; }
+  $('inv').hidden = false;
+  document.title = (title || 'You’re invited') + ' · J-me';
+})();
+</script>
+</body>
+</html>
