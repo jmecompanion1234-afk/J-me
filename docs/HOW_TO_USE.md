@@ -182,6 +182,13 @@ that folder, so each project folder has its own plan, comes back when the folder
 again, and can be written by hand; the folder's documents answer the cards as before. Only
 the playlist link and the song titles go out, to Spotify and the song catalogue.
 
+**Inviting listeners.** At the foot of the plan page, "Invite your listeners" takes what the
+room is called, who hosts it, when, and the room's link, and copies a link to an invitation
+page (`site/invite/`, served from the project's own site). The page shows those four lines
+with a button to join the room, then says what J-me is and how to listen along with it. The
+four lines travel in the link itself, after the `#`, so no server keeps them. The plan is
+not part of the invitation.
+
 **The demo.** "▶ Play the demo" (on the line under the switch the first time, on the welcome
 screen, and under ⚙) plays a recorded conversation of about two and a half minutes out loud and through J-me exactly
 as a video or a call would be heard. Nothing on J-me's side is staged: the cards are what it

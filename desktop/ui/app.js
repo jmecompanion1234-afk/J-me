@@ -459,3 +459,32 @@ $('shelffind').oninput = renderPlan;
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !planEl.hidden) $('closeplan').click(); });
 jme.on((ev) => { if (ev.type === 'settings') renderPlan(); });
 renderPlan();
+
+// ---- the invitation: a link for listeners ----
+// A page on J-me's own site that says what the room is and how to listen along with J-me. The
+// four lines travel in the link itself, after the #, so no server keeps them; the plan stays here.
+const INVITE_PAGE = 'https://jmecompanion1234-afk.github.io/J-me/invite/';
+const INV = { t: 'invtitle', h: 'invhost', w: 'invwhen', l: 'invlink' };
+try { const kept = JSON.parse(localStorage.getItem('jme-invite') || '{}'); for (const k in INV) $(INV[k]).value = kept[k] || ''; } catch {}
+function inviteLink() {
+  const st = $('invstate'), v = {};
+  for (const k in INV) v[k] = $(INV[k]).value.trim();
+  st.className = 'bad';
+  if (!v.t && !v.h) { st.textContent = 'Give it a name, or say who is hosting.'; return ''; }
+  if (v.l && !/^https:\/\/\S+\.\S+/.test(v.l)) { st.textContent = 'The room’s link should start with https://'; return ''; }
+  st.className = '';
+  try { localStorage.setItem('jme-invite', JSON.stringify(v)); } catch {}
+  const q = new URLSearchParams();
+  for (const k in v) if (v[k]) q.set(k, v[k]);
+  return INVITE_PAGE + '#' + q.toString();
+}
+$('invcopy').onclick = () => {
+  const url = inviteLink();
+  if (!url) return;
+  navigator.clipboard.writeText(url).then(() => { $('invstate').textContent = 'Copied. Paste it in the room’s post, a message, anywhere.'; }, () => { $('invstate').textContent = url; });
+};
+$('invsee').onclick = () => {
+  const url = inviteLink();
+  if (!url) return;
+  if (window.jmeDesktop) { $('closeplan').click(); window.jmeDesktop.openLink(url, 'reader'); } else window.open(url, '_blank', 'noopener');
+};

@@ -169,6 +169,7 @@ ui/                the queue page (developer install)
 scripts/           setup (models + Ollama) and the extension build
 tools/             caption fetcher, extension test harness (Playwright)
 samples/           a short transcript to try the backtest on
+site/              the invitation page a host sends to listeners (static; the invitation is in the link)
 docs/              how to use, the design spec, the launch notes, AGENTS.md (the bridge + MCP)
 ```
 
