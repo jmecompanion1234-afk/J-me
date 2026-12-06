@@ -7,7 +7,7 @@ import { webSearch } from './providers/web.ts';
 import { wikiLookup } from './providers/wiki.ts';
 import { commonsImages } from './providers/images.ts';
 import { youtubeSearch } from './providers/video.ts';
-import { splitBy, titleLookup, titleSaid, titleVideoQuery } from './providers/titles.ts';
+import { songRequest, splitBy, titleLookup, titleSaid, titleVideoQuery } from './providers/titles.ts';
 import { findNumberIssues, hasFigure } from './numbers.ts';
 import { findCues, cleanCue, type Cue } from './cues.ts';
 import type { DocSearch } from './providers/docindex.ts';
@@ -306,7 +306,8 @@ export class Engine {
         let videoQuery = item.text;
         let info: TitleInfo | null = null;
         if (title && this.opts.fetchWeb) {
-          info = await (this.opts.titles ?? titleLookup)(item.text, title).catch(() => null);
+          // (a request from the chat comes with its song already found)
+          info = item.info ?? (await (this.opts.titles ?? titleLookup)(item.text, title).catch(() => null));
           if (info) {
             item.info = info;
             sources.push(info.source);
@@ -368,6 +369,36 @@ export class Engine {
       this.stage(item);
     }
     return item;
+  }
+
+/** Something a listener typed (a chat beside a stream, the replies under a live post). A song
+   *  asked for becomes a request card that stays up, with who asked; the same song asked for
+   *  again adds the name to the card. A question becomes a question card. Anything else is chat. */
+  async comment(who: string, text: string): Promise<QueueItem | undefined> {
+    const said = text.replace(/\s+/g, ' ').trim().slice(0, 240);
+    const name = who.replace(/^@/, '').replace(/[^\w.-]/g, '').slice(0, 30);
+    if (!said) return undefined;
+    const from = name ? `@${name}` : 'a listener';
+    const info = this.opts.fetchWeb ? await songRequest(said).catch(() => null) : null;
+    if (info) {
+      const label = `${info.title} by ${info.by}`;
+      const [item] = this.queue.admit([{ kind: 'song', text: label, why: `requested by ${from}`, confidence: 1 }], [], this.now, true);
+      if (!item) {
+        const there = this.queue.snapshot().find((i) => i.kind === 'song' && i.text === label && i.why.startsWith('requested by'));
+        if (there && !there.why.split(/, | and /).some((w) => w.replace('requested by ', '') === from)) {
+          there.why += `, ${from}`;
+          this.emit({ type: 'queue', now: this.now, items: this.queue.snapshot() });
+        }
+        return there;
+      }
+      item.info = info;
+      this.queue.pin(item.id, this.now);
+      this.stage(item);
+      this.status(`song request from ${from}: ${label}`);
+      return item;
+    }
+    if (/\?\s*$/.test(said) && said.split(' ').length >= 3) return this.ask(said, `${from} in the chat`);
+    return undefined;
   }
 
 /** J-me's own card: where to get it, with the link to copy and pass on. */

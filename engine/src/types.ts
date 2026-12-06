@@ -41,6 +41,8 @@ export interface TitleInfo {
   links: { label: string; url: string; own?: boolean }[];
   /** a link worth passing on: the card offers to copy it */
   copy?: string;
+  /** what the copy button says */
+  copyLabel?: string;
   source: string;
 }
 

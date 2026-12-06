@@ -84,6 +84,9 @@ async function song(text: string, timeoutMs: number): Promise<TitleInfo | null> 
       ...(page ? [{ label: 'Apple Music', url: page, own: true }] : []),
       { label: 'YouTube', url: youtube(`${name} ${artist}`) },
     ],
+    // to send to someone: a co-host, a friend
+    copy: `https://open.spotify.com/search/${q(`${name} ${artist}`)}`,
+    copyLabel: 'Copy Spotify link',
     source: 'itunes',
   };
 }
@@ -201,4 +204,34 @@ export function titleSaid(text: string, talk: string): boolean {
   if (!title.length) return false;
   const said = new Set(words(talk));
   return title.filter((w) => said.has(w)).length / title.length >= 0.6;
+}
+
+/**
+ * A song asked for in free text, the way a listener types it in a chat: "play clocks by
+ * coldplay pls", "Dreams Fleetwood Mac", "can we get some purple rain". Looser than a lookup of
+ * a title that was named, so it wants a sign that it is a request at all: the words "play" or
+ * "request", or the artist beside the title. "love this space" is not a song request even
+ * though some song is surely called that.
+ */
+export async function songRequest(text: string, timeoutMs = 8_000): Promise<TitleInfo | null> {
+  const flat = text.replace(/https?:\/\/\S+/g, ' ').replace(/[@#]\w+/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!flat || flat.split(' ').length > 14) return null;
+  const VERB = /^(?:(?:hey|hi|yo|ok|okay)[,\s]+)?(?:(?:can|could|will|would)\s+(?:you|we|u|i)\s+)?(?:please\s+|pls\s+|plz\s+)?(?:play|song request:?|request(?:ing)?:?|i(?:'d| would)? (?:like to )?request|put on|spin|queue(?: up)?|(?:get|hear)(?: some)?)\s+/i;
+  const hadVerb = VERB.test(flat);
+  const asked = flat.replace(VERB, '').replace(/\b(?:please|pls|plz|thanks|thank you|ty|next|for me|the song)\b/gi, ' ').replace(/[^\p{L}\p{N}'&\s-]/gu, ' ').replace(/\s+/g, ' ').trim();
+  const a = keyWords(asked);
+  if (!a.length) return null;
+  const direct = await song(asked, timeoutMs).catch(() => null);
+  if (direct && (hadVerb || / by | - /i.test(` ${asked} `))) return direct;
+  const data = await getJson<{ results?: ITunes[] }>(`https://itunes.apple.com/search?term=${q(asked)}&media=music&entity=song&limit=8`, timeoutMs).catch(() => null);
+  for (const r of data?.results ?? []) {
+    if (!r.trackName || !r.artistName) continue;
+    const t = keyWords(r.trackName), by = keyWords(r.artistName);
+    const titleIn = t.filter((w) => a.includes(w)).length / t.length;
+    const artistIn = by.filter((w) => a.includes(w)).length / by.length;
+    const covered = a.filter((w) => t.includes(w) || by.includes(w)).length / a.length;
+    // the whole title is there, what was typed is nearly all title and artist, and it reads as a request
+    if (titleIn >= 0.99 && covered >= 0.7 && (artistIn >= 0.5 || hadVerb)) return song(`${r.trackName} by ${r.artistName}`, timeoutMs).catch(() => null);
+  }
+  return null;
 }

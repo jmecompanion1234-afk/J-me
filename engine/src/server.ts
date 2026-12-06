@@ -437,7 +437,7 @@ export async function serve(o: ServeOptions): Promise<Served> {
         live.push(new Float32Array(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength)));
         return;
       }
-      let msg: { type: string; id?: string; text?: string; mode?: string; context?: string; values?: Record<string, unknown> };
+      let msg: { type: string; id?: string; text?: string; who?: string; mode?: string; context?: string; values?: Record<string, unknown> };
       try {
         msg = JSON.parse(data.toString());
       } catch {
@@ -456,6 +456,7 @@ export async function serve(o: ServeOptions): Promise<Served> {
       else if (msg.type === 'brain-get' && local) getBrain();
       else if (msg.type === 'ear-get' && local) ensureEar();
       else if (msg.type === 'share') engine.share('asked for');
+      else if (msg.type === 'comment' && local && typeof msg.text === 'string') void engine.comment(typeof msg.who === 'string' ? msg.who : '', msg.text);
       else if (msg.type === 'start') {
         // The switch flipped on: a new listen starts from an empty queue, in the mode that
         // suits the source (the room decays faster than a podcast).

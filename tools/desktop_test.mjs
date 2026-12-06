@@ -5,6 +5,8 @@
 //       [--brain builtin|ollama|auto] [--brain-dir DIR]   which brain; builtin downloads the model
 //                                            into DIR first when it is not there (GBs, once)
 //   node tools/desktop_test.mjs --demo [--seconds 120]   play the built-in demo (muted) and check its captions
+//       [--chat]                             open a stand-in for a live post's replies in the reader, switch
+//                                            comment reading on, and check that song requests become cards
 //       [--no-ollama]                        as on a machine without Ollama (the first-run screen shows)
 //       [--reader URL]                       open URL in the reader beside the cards and check the window
 //       [--exe dist/win-unpacked/J-me.exe]   the built app instead of the J-me folder; with a
@@ -173,6 +175,42 @@ try {
     const after = await bounds();
     console.log('reader closed:', JSON.stringify(after));
     if (after.width !== before.width || after.x !== before.x) fail('the window did not go back to where it was');
+  }
+
+  if (argv.includes('--chat')) {
+    // A page built like the replies under a post on X; new replies arrive while it is read.
+    const http = await import('node:http');
+    const reply = (id, who, text) => '<article data-testid="tweet"><div data-testid="User-Name"><a href="/' + who + '">' + who + '</a></div><a href="/' + who + '/status/' + id + '">1m</a><div data-testid="tweetText">' + text + '</div></article>';
+    const later = [['alice', 'play Clocks by Coldplay pls'], ['bob', 'Dreams Fleetwood Mac'], ['cara', 'love this space'], ['dan', 'what year did Rumours come out?'], ['erin', 'can you play clocks by coldplay']];
+    const mock = http.createServer((req, res) => {
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+      res.end('<!doctype html><title>Song request space</title><body><h1>Replies</h1><div id="l">' + reply(1, 'host', 'Song request space is live, drop your requests') + reply(2, 'early', 'play Yellow by Coldplay') + '</div><script>const later=' + JSON.stringify(later) + ';let n=10;setInterval(()=>{const c=later.shift();if(!c)return;const d=document.createElement("div");d.innerHTML=' + JSON.stringify(reply('ID', 'WHO', 'TEXT')) + '.replace("ID",n++).replace(/WHO/g,c[0]).replace("TEXT",c[1]);document.getElementById("l").appendChild(d.firstChild)},2500)</' + 'script>');
+    });
+    await new Promise((ok) => mock.listen(8799, '127.0.0.1', ok));
+    await page.click('#openpage');
+    await page.waitForTimeout(3000);
+    await page.waitForFunction(() => document.body.classList.contains('reading'), null, { timeout: 15000 });
+    await page.fill('#raddr', 'http://127.0.0.1:8799/');
+    await page.press('#raddr', 'Enter');
+    await page.waitForFunction(() => /8799/.test(document.getElementById('raddr').value) && document.activeElement !== document.getElementById('raddr'), null, { timeout: 15000 });
+    await page.waitForTimeout(1500);
+    await page.click('#rread');
+    await page.waitForFunction(() => document.getElementById('rread').classList.contains('on'));
+    await page.waitForTimeout(26000);
+    const cards = (await panel()).cards;
+    for (const c of cards) console.log('  chat card: ' + c.text + '   (' + c.why + ')');
+    const has = (re) => cards.some((c) => re.test(c.text + ' ' + c.why));
+    if (!has(/Clocks.*Coldplay.*@alice.*@erin|Clocks.*Coldplay.*requested by @alice/)) fail('the request for Clocks did not become a card');
+    if (!has(/@alice, @erin/)) fail('the second request for the same song did not add its name');
+    if (!has(/Dreams.*Fleetwood Mac.*@bob/)) fail('the request for Dreams did not become a card');
+    if (has(/Yellow/)) fail('a reply that was already there was taken for a new request');
+    if (has(/love this space/i)) fail('chat was taken for a request');
+    if (!has(/what year did Rumours come out.*@dan/)) fail('the question from the chat did not become a card');
+    await shot('6-chat');
+    await page.click('#rread');
+    await page.click('#rclose');
+    await page.waitForFunction(() => !document.body.classList.contains('reading'));
+    mock.close();
   }
 
   if (argv.includes('--system')) {

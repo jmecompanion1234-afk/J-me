@@ -159,8 +159,19 @@ cards, strips, 📄 docs and 🌐 web pills as the extension's panel.
    page, and "Read this folder again" picks up changes; a scanned PDF has no text to read),
    the AI a card hands off to, the optional API key for **Answer here**, and where links open.
 
+**Hosting a live room (a Space on X, a stream with a chat).** 🌐 opens a web page beside the
+cards: X to begin with, then whatever was open last; the line at the top of it takes an
+address or words to search for. Sign in there once and it stays signed in. With the room's
+post open, 💬 reads the comments on that page: a song a listener asks for ("play Clocks by
+Coldplay", "Dreams Fleetwood Mac") becomes a request card that stays up, with who asked, and
+the same song asked for again adds the name; a question becomes a question card; the rest is
+chat and is left alone. Only comments that arrive after 💬 is switched on count, only what is
+on your own screen is read, and nothing is posted. It reads the page as X lays it out today,
+so it can stop working when X changes its pages. Requests made out loud work as before. A
+song card's **Copy Spotify link** puts the link on the clipboard, to send to a co-host.
+
 **The demo.** "▶ Play the demo" (on the line under the switch the first time, on the welcome
-screen, and under ⚙) plays a 90-second recorded conversation out loud and through J-me exactly
+screen, and under ⚙) plays a recorded conversation of about two and a half minutes out loud and through J-me exactly
 as a video or a call would be heard. Nothing on J-me's side is staged: the cards are what it
 makes of the recording, and a line at the top says what each kind of card is as it appears
 (the ear, the brain, "let's ask Perplexity…", "pull up a picture of…", the calculator, a film

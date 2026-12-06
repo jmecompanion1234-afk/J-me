@@ -28,7 +28,7 @@ let host = null;
 let origin = '';
 let listening = false;
 let quitting = false;
-let state = { onTop: true, bounds: null, links: 'inside' };
+let state = { onTop: true, bounds: null, links: 'inside', page: 'https://x.com' };
 try { state = { ...state, ...JSON.parse(readFileSync(WINDOW_FILE, 'utf8')) }; } catch {}
 const saveState = () => { try { writeFileSync(WINDOW_FILE, JSON.stringify(state)); } catch {} };
 
@@ -87,7 +87,7 @@ function sendReader() {
   const wc = reader.view.webContents;
   win.webContents.send('jme:reader', {
     open: true, side: reader.side, panelW: reader.panelW, url: wc.getURL() || reader.url, title: wc.getTitle(),
-    canBack: wc.navigationHistory.canGoBack(), canForward: wc.navigationHistory.canGoForward(), loading: wc.isLoading(),
+    canBack: wc.navigationHistory.canGoBack(), canForward: wc.navigationHistory.canGoForward(), loading: wc.isLoading(), reading: !!reading,
   });
 }
 
@@ -109,6 +109,8 @@ function openReader(url) {
     wc.on('will-navigate', stay);
     wc.on('will-redirect', stay);
     for (const ev of ['did-navigate', 'did-navigate-in-page', 'page-title-updated', 'did-start-loading', 'did-stop-loading']) wc.on(ev, sendReader);
+    // another page: what is already on it is not a new comment
+    for (const ev of ['did-navigate', 'did-navigate-in-page']) wc.on(ev, () => { if (reading) reading.primed = false; });
     wc.on('enter-html-full-screen', () => { if (reader) { reader.full = true; placeReader(); } });
     wc.on('leave-html-full-screen', () => { if (reader) { reader.full = false; placeReader(); } });
 
@@ -138,6 +140,9 @@ function openReader(url) {
 
 function closeReader() {
   if (!reader) return;
+  setReading(false);
+  const at = reader.view.webContents.getURL();
+  if (web(at)) { state.page = at; saveState(); }
   const { view, side, fixed, before, wide } = reader;
   reader = null;
   if (win && !win.isDestroyed()) {
@@ -154,6 +159,54 @@ function closeReader() {
   }
   view.webContents.close();
   sendReader();
+}
+
+// ---- reading the chat on the reader's page ----
+// With the switch on, the comments on the page in the reader (the replies under a live post on
+// X) are read every few seconds, and the new ones go to J-me: a song asked for becomes a
+// request card, a question a question card. Only what is on the person's own screen is read,
+// and only while the switch is on; what was there when it was switched on is not counted.
+const READ_PAGE = `(() => {
+  const out = [];
+  for (const a of document.querySelectorAll('article[data-testid="tweet"]')) {
+    const link = a.querySelector('a[href*="/status/"]');
+    const text = a.querySelector('[data-testid="tweetText"]');
+    const user = a.querySelector('[data-testid="User-Name"] a[href^="/"]');
+    if (link && text) out.push({ id: link.getAttribute('href'), who: user ? user.getAttribute('href').slice(1) : '', text: text.innerText });
+  }
+  return out;
+})()`;
+let reading = null;
+async function readOnce() {
+  if (!reader || !reading || reading.busy) return;
+  reading.busy = true;
+  let found = [];
+  try { found = await reader.view.webContents.executeJavaScript(READ_PAGE, true); } catch {}
+  if (!reading) return;
+  reading.busy = false;
+  const fresh = [];
+  for (const c of Array.isArray(found) ? found : []) {
+    if (!c || typeof c.id !== 'string' || reading.seen.has(c.id)) continue;
+    reading.seen.add(c.id);
+    if (reading.primed) fresh.push({ who: String(c.who || '').slice(0, 40), text: String(c.text || '').slice(0, 300) });
+  }
+  reading.primed = true;
+  if (fresh.length && win && !win.isDestroyed()) win.webContents.send('jme:comments', fresh);
+}
+function setReading(on) {
+  if (!!reading === !!on) return;
+  if (reading) { clearInterval(reading.timer); reading = null; }
+  else if (reader) { reading = { seen: new Set(), primed: false, busy: false, timer: setInterval(readOnce, 3000) }; void readOnce(); }
+  sendReader();
+}
+
+/** What was typed in the reader's address line: an address, or words to search for. */
+function toUrl(text) {
+  const t = String(text || '').trim();
+  if (!t) return '';
+  if (web(t)) return t;
+  if (/^[^\s/]+\.[a-z]{2,}(\/\S*)?$/i.test(t)) return 'https://' + t;
+  return 'https://duckduckgo.com/?q=' + encodeURIComponent(t);
 }
 
 /** A link from a card. A hand-off to the person's AI goes to their browser, where they are signed in. */
@@ -181,6 +234,8 @@ async function main() {
 
   // The page may use the microphone and the computer's sound; nothing it embeds may.
   const ses = session.defaultSession;
+  // What the window embeds (a video player) turns away anything that does not look like a plain browser.
+  ses.setUserAgent(ses.getUserAgent().replace(/\s(Electron|J-me|j-me)\/\S+/g, ''));
   const ALLOWED = new Set(['media', 'display-capture', 'fullscreen', 'clipboard-sanitized-write']);
   ses.setPermissionRequestHandler((wc, permission, cb, details) => {
     const top = ours(details.requestingUrl ?? wc.getURL());
@@ -269,6 +324,9 @@ ipcMain.on('jme:reader-bounds', (e, rect) => {
   reader.hole = { x: n(rect.x), y: n(rect.y), width: n(rect.width), height: n(rect.height) };
   placeReader();
 });
+// A page beside the cards that is not a card's link: the last one that was open (X, to begin with).
+ipcMain.on('jme:open-page', (e) => { if (fromOurs(e)) { if (reader) closeReader(); else openReader(web(state.page) ? state.page : 'https://x.com'); } });
+ipcMain.on('jme:reader-go', (e, text) => { if (fromOurs(e)) { const u = toUrl(text); if (u && !ours(u)) openReader(u); } });
 ipcMain.on('jme:reader-do', (e, what) => {
   if (!fromOurs(e) || !reader) return;
   const wc = reader.view.webContents;
@@ -277,6 +335,8 @@ ipcMain.on('jme:reader-do', (e, what) => {
   else if (what === 'reload') wc.reload();
   else if (what === 'external') { const u = wc.getURL() || reader.url; if (web(u)) void shell.openExternal(u); }
   else if (what === 'close') closeReader();
+  else if (what === 'read-on') setReading(true);
+  else if (what === 'read-off') setReading(false);
 });
 ipcMain.on('jme:listening', (e, on) => { if (fromOurs(e)) { listening = !!on; buildTray(); } });
 

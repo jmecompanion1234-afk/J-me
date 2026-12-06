@@ -214,7 +214,7 @@ a.ai.here{background:#c792ea;color:#111;padding:4px 10px}.answer{margin-top:6px}
     // Opened, the whole blurb; closed, a line of it when there is nothing else to say.
     if (f.blurb && (full || !lines.length)) lines.push(`<div class="bl">${esc(full || f.blurb.length < 130 ? f.blurb : f.blurb.slice(0, 120).replace(/\s+\S*$/, '') + '…')}</div>`);
     if (f.preview) lines.push('<div class="au"></div>');
-    const copy = f.copy ? `<a href="#" data-copy="${esc(f.copy)}">Copy the link</a>` : '';
+    const copy = f.copy ? `<a href="#" data-copy="${esc(f.copy)}">${esc(f.copyLabel || 'Copy the link')}</a>` : '';
     lines.push(`<div class="tl">${copy}${f.links.map((l) => `<a href="${esc(l.url)}" target="_blank" rel="noopener" data-beside="${l.own ? 'ai' : 'reader'}">${esc(l.label)}</a>`).join('')}</div>`);
     return `<div class="ti ${f.medium === 'song' || f.medium === 'album' ? 'song' : ''}">${f.art ? `<img src="${esc(f.art)}" alt="" referrerpolicy="no-referrer" loading="lazy">` : ''}<div class="tb">${lines.join('')}</div></div>`;
   }

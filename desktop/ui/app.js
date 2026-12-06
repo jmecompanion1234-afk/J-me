@@ -287,6 +287,11 @@ if (desk && desk.reader) {
     t.title = st.url || '';
     $('rback').disabled = !st.canBack;
     $('rfwd').disabled = !st.canForward;
+    const addr = $('raddr');
+    if (document.activeElement !== addr) addr.value = st.url || '';
+    addr.title = st.title || '';
+    $('rread').classList.toggle('on', !!st.reading);
+    $('rread').setAttribute('aria-pressed', st.reading ? 'true' : 'false');
     requestAnimationFrame(place);
   });
   $('rback').onclick = () => desk.reader.back();
@@ -294,6 +299,16 @@ if (desk && desk.reader) {
   $('rreload').onclick = () => desk.reader.reload();
   $('rout').onclick = () => desk.reader.external();
   $('rclose').onclick = () => desk.reader.close();
+  $('raddr').onkeydown = (e) => { if (e.key === 'Enter') { desk.reader.go(e.target.value); e.target.blur(); } };
+  $('raddr').onfocus = (e) => e.target.select();
+  $('openpage').onclick = () => desk.openPage();
+  // Reading the page's comments: each new one goes to the engine, which knows a song request from chat.
+  $('rread').onclick = () => {
+    const on = !$('rread').classList.contains('on');
+    desk.reader.read(on);
+    note(on ? 'reading new comments on this page: a song asked for becomes a request card, a question a question card' : '');
+  };
+  desk.reader.onComments((list) => { for (const c of list) jme.send({ type: 'comment', who: c.who, text: c.text }); });
 }
 
 // ---- the demo: a recorded conversation through the real ear, brain and queue ----

@@ -17,6 +17,8 @@ contextBridge.exposeInMainWorld('jmeDesktop', {
   setLinks: (where) => ipcRenderer.invoke('jme:set-links', where),
   /** Open a link. kind 'ai' (a hand-off to the person's own AI) always goes to their browser. */
   openLink: (url, kind) => ipcRenderer.send('jme:open-link', String(url), kind === 'ai' ? 'ai' : 'reader'),
+  /** Open (or close) a page beside the cards that is not a card's link. */
+  openPage: () => ipcRenderer.send('jme:open-page'),
   /** The reader: the web page shown beside the cards. */
   reader: {
     /** { open, side, panelW, url, title, canBack, canForward, loading } */
@@ -28,5 +30,11 @@ contextBridge.exposeInMainWorld('jmeDesktop', {
     reload: () => ipcRenderer.send('jme:reader-do', 'reload'),
     external: () => ipcRenderer.send('jme:reader-do', 'external'),
     close: () => ipcRenderer.send('jme:reader-do', 'close'),
+    /** go to an address, or search for words */
+    go: (text) => ipcRenderer.send('jme:reader-go', String(text)),
+    /** read the comments on the page (a chat, the replies under a live post) as requests */
+    read: (on) => ipcRenderer.send('jme:reader-do', on ? 'read-on' : 'read-off'),
+    /** new comments: [{ who, text }] */
+    onComments: (f) => ipcRenderer.on('jme:comments', (_e, list) => f(list)),
   },
 });
