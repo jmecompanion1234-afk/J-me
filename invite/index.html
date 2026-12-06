@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>You're invited · J-me</title>
+<title>J-me: a private “pull that up” for any conversation</title>
 <meta name="description" content="An invitation to a live room hosted with J-me, the private, on-device &quot;pull that up&quot; for any conversation.">
 <meta property="og:title" content="You're invited to a room hosted with J-me">
 <meta property="og:description" content="Songs, links and answers come up on screen as they are mentioned. Listen along with J-me on your own machine.">
@@ -61,11 +61,11 @@
     </div>
   </section>
 
-  <h2 id="lead">This room is hosted with J-me</h2>
-  <p>J-me listens along and puts the thing that was just mentioned on screen: the song with its links, the article, the picture, the answer to the question someone asked. The host sees it as they talk. You can have the same thing beside you while you listen.</p>
+  <h2 id="lead">What was just mentioned, already on screen</h2>
+  <p>J-me listens along and puts the thing that was just mentioned on screen: the song with its links, the article, the picture, the answer to the question someone asked. A host sees it as they talk, and a listener can have the same thing beside them.</p>
   <ol class="how">
     <li><b>Get J-me</b> for Windows and open it. It is free and open source, with no account.</li>
-    <li><b>Join the room</b> as you normally would, on this computer.</li>
+    <li id="step2"><b>Play anything</b> on this computer: a podcast, a video, a call, a live room.</li>
     <li><b>Flip the switch.</b> J-me hears what your computer is playing and the cards start coming up.</li>
   </ol>
   <div class="go">
@@ -92,6 +92,8 @@
   show('words', 'words', words);
   if (link) { $('join').href = link.href; $('where').textContent = 'opens ' + link.hostname.replace(/^www\./, ''); $('go').hidden = false; }
   $('inv').hidden = false;
+  $('lead').textContent = 'This room is hosted with J-me';
+  $('step2').innerHTML = '<b>Join the room</b> as you normally would, on this computer.';
   document.title = (title || 'You’re invited') + ' · J-me';
 })();
 </script>
