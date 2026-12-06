@@ -394,9 +394,10 @@ export class Engine {
       const label = `${info.title} by ${info.by}`;
       const [item] = this.queue.admit([{ kind: 'song', text: label, why: `requested by ${from}`, confidence: 1 }], [], this.now, true);
       if (!item) {
-        const there = this.queue.snapshot().find((i) => i.kind === 'song' && i.text === label && i.why.startsWith('requested by'));
-        if (there && !there.why.split(/, | and /).some((w) => w.replace('requested by ', '') === from)) {
-          there.why += `, ${from}`;
+        // the song is already up: from an earlier request, or from the plan
+        const there = this.queue.snapshot().find((i) => i.kind === 'song' && i.text === label);
+        if (there && !there.why.split(/, |; requested by |requested by /).includes(from)) {
+          there.why += there.why.includes('requested by') ? `, ${from}` : `; requested by ${from}`;
           this.emit({ type: 'queue', now: this.now, items: this.queue.snapshot() });
         }
         return there;
