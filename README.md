@@ -47,7 +47,21 @@ show: nobody asks him to prepare, but when someone says "pull that up," it is up
   ask, pin, pause, wait for the next card. Nothing leaves the machine. See
   [docs/AGENTS.md](docs/AGENTS.md).
 
-Status: early, working, rough edges. See [docs/HOW_TO_USE.md](docs/HOW_TO_USE.md).
+Status: early, working, rough edges. See [docs/HOW_TO_USE.md](docs/HOW_TO_USE.md). A host can send listeners an [invitation page](https://jmecompanion1234-afk.github.io/J-me/invite/).
+
+## Install: the desktop app (Windows)
+
+1. Download the installer from the **[latest release](https://github.com/jmecompanion1234-afk/J-me/releases/latest)**
+   (`J-me-Setup-….exe`, about 190 MB) and run it. It is not code-signed yet, so Windows
+   SmartScreen warns the first time: **More info**, then **Run anyway**.
+2. J-me opens on a welcome screen. The speech models (about 250 MB) download by themselves;
+   the brain is one button (4.7 GB with 6 GB or more of GPU memory, otherwise 1.9 GB), or
+   nothing at all if [Ollama](https://ollama.com) is already running on the machine.
+3. Press **▶ Play the demo** to see it work, then flip the switch on anything this computer
+   is playing: a podcast, a video, a call, a live room.
+
+Nothing else is needed: no browser, no account. What the app does is described under
+"The desktop app" below and in [docs/HOW_TO_USE.md](docs/HOW_TO_USE.md).
 
 ## Install: the extension (Chrome or Edge, nothing else)
 
