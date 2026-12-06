@@ -160,6 +160,8 @@ a.ai.here{background:#c792ea;color:#111;padding:4px 10px}.answer{margin-top:6px}
   // player); on a page it opens YouTube in a new tab, since pages often forbid frames.
   const vidNodes = new Map();
   function play(v) {
+    // In the desktop app a video opens beside the cards, like a link, so the cards stay in view.
+    if (window.jmeDesktop) { openBeside(v.url, 'reader'); return; }
     const f = player.querySelector('iframe');
     if (f) f.remove();
     const iframe = document.createElement('iframe');
@@ -231,7 +233,8 @@ a.ai.here{background:#c792ea;color:#111;padding:4px 10px}.answer{margin-top:6px}
     slot.appendChild(a);
   }
   const heading = (it) => it.info ? `${ICON[it.info.medium] || ''} ${it.info.title}${it.info.by ? ' · ' + it.info.by : ''}${it.info.year ? ' (' + it.info.year + ')' : ''}` : it.kind === 'math' ? it.text.replace(/^Do the numbers add up\? /, '') : it.text;
-  let emptyNode = null;
+  // the line that is there before the first card (it is in the panel from the start)
+  let emptyNode = list.querySelector('.empty');
   function cardHtml(it) {
     const ready = (it.results && it.results.length) || it.answer;
     let html = (it.kind === 'math' ? '<div class="flag">⚠ The numbers do not add up</div>' : '') + `<div class="t">${ready ? '<i class="dot"></i>' : ''}<span>${esc(heading(it))}</span><button class="pin" title="${it.state === 'pinned' ? 'Release it back into the stream' : 'Keep it'}">${it.state === 'pinned' ? '★' : '☆'}</button></div><div class="why">${esc(it.why || '')}</div>`;
@@ -261,7 +264,8 @@ a.ai.here{background:#c792ea;color:#111;padding:4px 10px}.answer{margin-top:6px}
       return;
     }
     if (emptyNode) emptyNode.remove();
-    items.forEach((it, i) => {
+    // Newest at the top, always: a new card is seen without scrolling, and the older ones move down.
+    [...items].sort((a, b) => b.born - a.born).forEach((it, i) => {
       let c = cardNodes.get(it.id);
       if (!c) { c = document.createElement('div'); cardNodes.set(it.id, c); c.dataset.sig = ''; }
       c.className = 'card' + (it.state === 'pinned' ? ' pinned' : '') + (it.kind === 'prompt' ? ' prompt' : '') + (it.kind === 'math' ? ' math' : '') + (it.info ? ' title' : '');
