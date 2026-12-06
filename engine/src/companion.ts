@@ -90,6 +90,10 @@ export function buildPrompt(kind: ItemKind, text: string, excerpt: string, at: n
       return `${where}: ${text}${ctx}`;
     case 'media':
       return `${where}, the speakers referred to ${text}.${ctx} What is being referred to, and where can it be seen?`;
+    case 'song':
+    case 'movie':
+    case 'show':
+      return `${where}, the speakers mentioned the ${kind} ${text}.${ctx} What is it, who made it, and why does it matter to the point being made? Be brief.`;
     case 'math':
       return `${where}: ${text}${ctx} Check the arithmetic and say whether the figures can all be true at once.`;
   }

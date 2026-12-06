@@ -22,6 +22,10 @@ show: nobody asks him to prepare, but when someone says "pull that up," it is up
   Questions the talk raises become cards with one button that opens them in your own
   AI (ChatGPT, Claude or Perplexity) in a window beside the video, with the moment baked
   in; add your own API key in settings and the answer lands inside the card instead.
+- **Songs, films and shows.** When someone names a song, an album, a film or a series, its
+  card shows the cover or poster, who made it and when, the cast of a show, a 30-second sample
+  of a song, and where to hear or watch it. (In the desktop app and the developer install; the
+  catalogues are open ones and only the title is sent.)
 - **Any brain you like.** The extension finds the best one it can: Ollama if you run it,
   the browser's built-in model if it has one, else a small model in the browser itself.
   Every card also hands off to ChatGPT, Claude or Perplexity in your own account.

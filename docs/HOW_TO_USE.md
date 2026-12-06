@@ -14,7 +14,12 @@ opens YouTube. Purple-edged cards are
 questions the talk raised, for your AI rather than a search. Red-edged cards come from
 the calculator: a sentence whose own numbers contradict each other (parts of a whole
 adding past 100%, a "doubled" that did not, a stated percentage change that does not match
-its before and after), with the arithmetic shown. Any spoken figure also gets priority as
+its before and after), with the arithmetic shown. Blue-edged cards are a song, an album, a
+film or a series that was named (desktop app and developer install): the cover or poster, who
+made it and when, a show's cast, a 30-second sample of a song to play in the card, and links
+to hear or watch it (Apple Music, Spotify, YouTube; where to watch, IMDb, the trailer). The
+facts come from open catalogues (the iTunes search service, TVMaze, Wikipedia); a title they
+do not know gets an ordinary card. Any spoken figure also gets priority as
 a search, so the claim is checkable while it is still being made.
 
 ## 1. The browser switch (the one to use)
@@ -73,7 +78,8 @@ being listened to, if you prefer it to the overlay.
 - "Pull up a picture of …", "show me a photo of …", "what does … look like": a card with
   a full strip of pictures of it and no videos.
 - "Pull up a video of …", "let's watch the clip of …": a card with videos and no pictures.
-- "Pull up the …", "look up the …" at the start of a sentence: a lookup card.
+- "Pull up the …", "look up the …" at the start of a sentence: a lookup card. "Pull up the
+  song …", "look up the movie …", "pull up the show …": that title's card.
 
 The cue needs the verb and the object, so "pull up a chair" and "look up at the sky" stay
 quiet. A card made this way is pinned; press ☆ to release it. `samples/cues.txt` is a

@@ -13,8 +13,32 @@ export interface TranscriptSegment {
   speaker?: string;
 }
 
-/** math: a card the calculator raised; its `answer` is the arithmetic */
-export type ItemKind = 'search' | 'prompt' | 'lookup' | 'media' | 'math';
+/** math: a card the calculator raised; its `answer` is the arithmetic.
+ *  song, movie, show: a title that was named; the card carries what the catalogues say (`info`). */
+export type ItemKind = 'search' | 'prompt' | 'lookup' | 'media' | 'math' | TitleKind;
+export type TitleKind = 'song' | 'movie' | 'show';
+export const isTitleKind = (k: string): k is TitleKind => k === 'song' || k === 'movie' || k === 'show';
+
+/** What the catalogues say about a song, an album, a film or a show that was named. */
+export interface TitleInfo {
+  medium: 'song' | 'album' | 'movie' | 'show';
+  title: string;
+  /** the artist, the director, the network */
+  by?: string;
+  /** "1975", or "2008–2013" for a show */
+  year?: string;
+  /** one line: the album and length, the genres */
+  detail?: string;
+  blurb?: string;
+  /** cover or poster */
+  art?: string;
+  /** a 30-second sample of the song */
+  preview?: string;
+  cast?: string[];
+  /** where to hear or watch it */
+  links: { label: string; url: string }[];
+  source: string;
+}
 
 export type ItemState = 'candidate' | 'staged' | 'ready' | 'pinned' | 'pulled' | 'expired';
 
@@ -72,6 +96,8 @@ export interface QueueItem {
   images?: ImageResult[];
   /** videos for the strip, fetched with the results */
   videos?: VideoResult[];
+  /** a song, film or show: what the catalogues say about it */
+  info?: TitleInfo;
   /** prompt answers and summaries land here */
   answer?: string;
   /** which providers answered */

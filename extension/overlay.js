@@ -59,6 +59,16 @@
 .res p{margin:1px 0 0;color:#8a8f9c;font-size:12px}.answer{white-space:pre-wrap;font-size:13px}
 .res .doc{background:#1f2a1f;border:1px solid #2f4a2f;border-radius:6px;padding:6px 8px;margin-top:6px}.res .doc b{color:#9fe0a8;font-weight:600}.res .doc p{color:#cfe5d2;white-space:pre-wrap}
 .hand{margin-top:6px}
+.ti{display:flex;gap:10px;margin-top:8px;align-items:flex-start}
+.ti img{flex:0 0 auto;width:64px;border-radius:6px;display:block;background:#0f1115}
+.ti.song img{height:64px;object-fit:cover}
+.ti .tb{flex:1;min-width:0;font-size:12.5px;color:#b9bdc8}
+.ti .tb div{margin-bottom:3px}.ti .tb .bl{color:#8a8f9c}
+.ti audio{width:100%;height:30px;margin-top:2px;display:block;color-scheme:dark}
+.tl{display:flex;flex-wrap:wrap;gap:5px;margin-top:5px}
+.tl a{border:1px solid #3a4050;border-radius:11px;padding:1px 9px;color:#e8e8ec;text-decoration:none;font-size:12px;line-height:18px}
+.tl a:hover{border-color:#f2b84b;color:#f2b84b}
+.card.title{border-left:3px solid #6ea8fe}
 a.ai{display:inline-block;background:#c792ea;color:#111;border-radius:6px;padding:4px 10px;font-weight:600;font-size:12px;text-decoration:none}
 a.ai.small{background:transparent;color:#c792ea;padding:4px 0}a.ai:hover{filter:brightness(1.1)}
 a.ai.here{background:#c792ea;color:#111;padding:4px 10px}.answer{margin-top:6px}
@@ -191,11 +201,41 @@ a.ai.here{background:#c792ea;color:#111;padding:4px 10px}.answer{margin-top:6px}
   }
 
   const cardNodes = new Map();
+  // A song, film or show that was named: the cover or poster, who made it and when, a sample
+  // of the song, and where to hear or watch it. The sample's player is kept from one drawing
+  // of the card to the next, so it goes on playing while the card is opened or updated.
+  const ICON = { song: '♪', album: '♪', movie: '🎬', show: '📺' };
+  const audioNodes = new Map();
+  function titleHtml(it, full) {
+    const f = it.info;
+    const lines = [];
+    if (f.detail) lines.push(`<div>${esc(f.detail)}</div>`);
+    if (f.cast && f.cast.length) lines.push(`<div>With ${esc(f.cast.join(', '))}</div>`);
+    // Opened, the whole blurb; closed, a line of it when there is nothing else to say.
+    if (f.blurb && (full || !lines.length)) lines.push(`<div class="bl">${esc(full || f.blurb.length < 130 ? f.blurb : f.blurb.slice(0, 120).replace(/\s+\S*$/, '') + '…')}</div>`);
+    if (f.preview) lines.push('<div class="au"></div>');
+    lines.push(`<div class="tl">${f.links.map((l) => `<a href="${esc(l.url)}" target="_blank" rel="noopener" data-beside="reader">${esc(l.label)}</a>`).join('')}</div>`);
+    return `<div class="ti ${f.medium === 'song' || f.medium === 'album' ? 'song' : ''}">${f.art ? `<img src="${esc(f.art)}" alt="" referrerpolicy="no-referrer" loading="lazy">` : ''}<div class="tb">${lines.join('')}</div></div>`;
+  }
+  function placeAudio(it, c) {
+    const slot = c.querySelector('.au');
+    if (!slot) return;
+    let a = audioNodes.get(it.id);
+    if (!a || a.dataset.src !== it.info.preview) {
+      a = document.createElement('audio');
+      a.controls = true; a.preload = 'none'; a.src = it.info.preview; a.dataset.src = it.info.preview;
+      a.title = 'A 30-second sample';
+      audioNodes.set(it.id, a);
+    }
+    slot.appendChild(a);
+  }
+  const heading = (it) => it.info ? `${ICON[it.info.medium] || ''} ${it.info.title}${it.info.by ? ' · ' + it.info.by : ''}${it.info.year ? ' (' + it.info.year + ')' : ''}` : it.kind === 'math' ? it.text.replace(/^Do the numbers add up\? /, '') : it.text;
   let emptyNode = null;
   function cardHtml(it) {
     const ready = (it.results && it.results.length) || it.answer;
-    let html = (it.kind === 'math' ? '<div class="flag">⚠ The numbers do not add up</div>' : '') + `<div class="t">${ready ? '<i class="dot"></i>' : ''}<span>${esc(it.kind === 'math' ? it.text.replace(/^Do the numbers add up\? /, '') : it.text)}</span><button class="pin" title="${it.state === 'pinned' ? 'Release it back into the stream' : 'Keep it'}">${it.state === 'pinned' ? '★' : '☆'}</button></div><div class="why">${esc(it.why || '')}</div>`;
+    let html = (it.kind === 'math' ? '<div class="flag">⚠ The numbers do not add up</div>' : '') + `<div class="t">${ready ? '<i class="dot"></i>' : ''}<span>${esc(heading(it))}</span><button class="pin" title="${it.state === 'pinned' ? 'Release it back into the stream' : 'Keep it'}">${it.state === 'pinned' ? '★' : '☆'}</button></div><div class="why">${esc(it.why || '')}</div>`;
     if (it.kind === 'prompt') html += `<div class="hand">${aiLink(it, false)}</div>`;
+    if (it.info) html += titleHtml(it, open === it.id);
     if ((it.kind === 'prompt' || it.kind === 'math') && it.answer && open !== it.id) html += `<div class="answer">${esc(it.answer)}</div>`;
     if (open === it.id) {
       html += '<div class="res">';
@@ -213,7 +253,7 @@ a.ai.here{background:#c792ea;color:#111;padding:4px 10px}.answer{margin-top:6px}
     renderImages();
     renderVideos();
     const ids = new Set(items.map((it) => it.id));
-    for (const [id, n] of cardNodes) if (!ids.has(id)) { n.remove(); cardNodes.delete(id); }
+    for (const [id, n] of cardNodes) if (!ids.has(id)) { n.remove(); cardNodes.delete(id); const a = audioNodes.get(id); if (a) { a.pause(); audioNodes.delete(id); } }
     if (!items.length) {
       if (!emptyNode) { emptyNode = document.createElement('div'); emptyNode.className = 'empty'; emptyNode.textContent = 'Listening builds the queue. Nothing staged yet.'; }
       if (!emptyNode.isConnected) list.appendChild(emptyNode);
@@ -223,14 +263,16 @@ a.ai.here{background:#c792ea;color:#111;padding:4px 10px}.answer{margin-top:6px}
     items.forEach((it, i) => {
       let c = cardNodes.get(it.id);
       if (!c) { c = document.createElement('div'); cardNodes.set(it.id, c); c.dataset.sig = ''; }
-      c.className = 'card' + (it.state === 'pinned' ? ' pinned' : '') + (it.kind === 'prompt' ? ' prompt' : '') + (it.kind === 'math' ? ' math' : '');
+      c.className = 'card' + (it.state === 'pinned' ? ' pinned' : '') + (it.kind === 'prompt' ? ' prompt' : '') + (it.kind === 'math' ? ' math' : '') + (it.info ? ' title' : '');
       c.style.opacity = (0.4 + 0.6 * it.score).toFixed(2);
-      const sig = [it.state, it.text, it.why, (it.results || []).length, it.answer ? it.answer.length : 0, open === it.id, svcFor(it), !!frontier].join('\u0001');
+      const sig = [it.state, it.text, it.why, (it.results || []).length, it.answer ? it.answer.length : 0, open === it.id, svcFor(it), !!frontier, it.info ? it.info.title + (it.info.preview || '') : ''].join('\u0001');
       if (c.dataset.sig !== sig) {
         c.dataset.sig = sig;
         c.innerHTML = cardHtml(it);
+        if (it.info && it.info.preview) placeAudio(it, c);
         c.querySelector('.pin').onclick = (e) => { e.stopPropagation(); send({ type: it.state === 'pinned' ? 'unpin' : 'pin', id: it.id }); };
         c.onclick = (e) => {
+          if (e.target.tagName === 'AUDIO') return;
           if (e.target.tagName === 'A') {
             if (e.target.dataset.answer) { e.preventDefault(); open = it.id; send({ type: 'answer', id: it.id, frontier }); render(); }
             else if (e.target.dataset.beside) { e.preventDefault(); openBeside(e.target.href, e.target.dataset.beside); }

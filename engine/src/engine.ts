@@ -1,5 +1,5 @@
-import type { DecayParams, EngineEvent, ImageResult, ItemKind, Mode, QueueItem, SearchResult, TranscriptSegment, VideoResult } from './types.ts';
-import { DEFAULT_DECAY } from './types.ts';
+import type { DecayParams, EngineEvent, ImageResult, ItemKind, Mode, QueueItem, SearchResult, TitleInfo, TitleKind, TranscriptSegment, VideoResult } from './types.ts';
+import { DEFAULT_DECAY, isTitleKind } from './types.ts';
 import { Transcript } from './transcript.ts';
 import { Queue } from './queue.ts';
 import { Anticipator, answerPrompt, DEFAULT_ANTICIPATOR, type AnticipatorOptions } from './anticipator.ts';
@@ -7,6 +7,7 @@ import { webSearch } from './providers/web.ts';
 import { wikiLookup } from './providers/wiki.ts';
 import { commonsImages } from './providers/images.ts';
 import { youtubeSearch } from './providers/video.ts';
+import { splitBy, titleLookup, titleSaid, titleVideoQuery } from './providers/titles.ts';
 import { findNumberIssues, hasFigure } from './numbers.ts';
 import { findCues, cleanCue, type Cue } from './cues.ts';
 import type { DocSearch } from './providers/docindex.ts';
@@ -35,10 +36,13 @@ export interface EngineOptions {
   fetchVideos: boolean;
   /** the video lookup; default: YouTube's results page */
   videos?: VideoFn;
+  /** the catalogue lookup for a song, film or show that was named; default: iTunes, TVMaze, Wikipedia */
+  titles?: TitleFn;
   /** what is playing, for the brain: the page's title, author and description */
   context?: string;
 }
 
+export type TitleFn = (text: string, kind: TitleKind) => Promise<TitleInfo | null>;
 export type SearchFn = (query: string, kind: ItemKind) => Promise<SearchResult[]>;
 export type ImageFn = (query: string, kind: ItemKind) => Promise<ImageResult[]>;
 export const defaultImages: ImageFn = (query) => commonsImages(query, 4);
@@ -190,12 +194,15 @@ export class Engine {
 
   private admitCue(cue: Cue, seg: TranscriptSegment): void {
     const names = { chatgpt: 'ChatGPT', claude: 'Claude', perplexity: 'Perplexity' } as const;
-    const kind = cue.kind === 'ask' ? 'prompt' : cue.kind === 'lookup' ? 'lookup' : 'search';
+    // "Pull up the song Hey Jude", "look up the movie Arrival": a title, looked up as one.
+    const named = cue.kind === 'lookup' ? cue.text.match(/^(?:the\s+)?(song|track|album|movie|film|show|series|tv show)\s+(?:called\s+)?(\S.*)$/i) : null;
+    const titleKind: TitleKind | null = named ? (/song|track|album/i.test(named[1]) ? 'song' : /movie|film/i.test(named[1]) ? 'movie' : 'show') : null;
+    const kind: ItemKind = titleKind ?? (cue.kind === 'ask' ? 'prompt' : cue.kind === 'lookup' ? 'lookup' : 'search');
     const why = cue.kind === 'ask' ? `asked out loud, for ${names[cue.service ?? 'chatgpt']} ("${cue.phrase}")`
       : cue.kind === 'images' ? `asked out loud for a picture ("${cue.phrase}")`
       : cue.kind === 'videos' ? `asked out loud for a video ("${cue.phrase}")`
       : `asked out loud ("${cue.phrase}")`;
-    const [item] = this.queue.admit([{ kind, text: cue.text, why, confidence: 1, ...(cue.service ? { service: cue.service } : {}), ...(cue.kind === 'images' || cue.kind === 'videos' ? { wants: cue.kind } : {}) }], [seg], this.now);
+    const [item] = this.queue.admit([{ kind, text: named ? named[2] : cue.text, why, confidence: 1, ...(cue.service ? { service: cue.service } : {}), ...(cue.kind === 'images' || cue.kind === 'videos' ? { wants: cue.kind } : {}) }], [seg], this.now);
     if (item) {
       this.queue.pin(item.id, this.now);
       this.stage(item);
@@ -239,9 +246,13 @@ export class Engine {
       const anchor = window.filter((s) => s.t1 >= at - 20);
       // A spoken figure is a priority: it stages without waiting for a recurrence.
       for (const c of cands) if (c.kind !== 'prompt' && hasFigure(c.text)) c.confidence = Math.max(c.confidence, 0.85);
+      // A title that was named is what its card is for: it stages at once. (A title the
+      // catalogues do not know is then looked up like any other named thing.)
+      for (const c of cands) if (isTitleKind(c.kind) && titleSaid(c.text, text)) c.confidence = Math.max(c.confidence, 0.8);
       // A file name is not a card: small brains echo the "documents on hand" list.
       const lowerNames = new Set(names.map((n) => n.toLowerCase()));
-      const kept = cands.filter((c) => !lowerNames.has(c.text.toLowerCase()) && !/[\/].*\.\w{2,5}$|\.(md|txt|html?|json|csv|markdown)$/i.test(c.text));
+      // A title nobody said is the brain's own association, not the talk's: no card.
+      const kept = cands.filter((c) => !isTitleKind(c.kind) || titleSaid(c.text, text)).filter((c) => !lowerNames.has(c.text.toLowerCase()) && !/[\/].*\.\w{2,5}$|\.(md|txt|html?|json|csv|markdown)$/i.test(c.text));
       this.queue.admit(kept, anchor.length ? anchor : window, at);
     } catch (e) {
       this.emit({ type: 'error', now: at, text: `anticipator: ${e instanceof Error ? e.message : String(e)}` });
@@ -280,10 +291,24 @@ export class Engine {
             sources.push('local-llm');
           })());
         }
+        // A song, film or show: the catalogue card first. The web search then asks for the thing
+        // itself ("Arrival film"), and the videos for the song or the trailer.
+        const title = isTitleKind(item.kind) ? item.kind : null;
+        let videoQuery = item.text;
+        let info: TitleInfo | null = null;
+        if (title && this.opts.fetchWeb) {
+          info = await (this.opts.titles ?? titleLookup)(item.text, title).catch(() => null);
+          if (info) {
+            item.info = info;
+            sources.push(info.source);
+            videoQuery = titleVideoQuery(info);
+          }
+        }
+        const searchQuery = !title ? item.text : info ? (info.medium === 'song' || info.medium === 'album' ? `${info.by} ${info.medium === 'album' ? info.title + ' album' : 'musician'}` : `${info.title} ${info.year?.slice(0, 4) ?? ''} ${info.medium === 'show' ? 'TV series' : 'film'}`.replace(/\s+/g, ' ')) : `${splitBy(item.text).title} ${title === 'show' ? 'TV series' : title}`;
         if (this.opts.fetchWeb) {
           this.stats.fetches++;
           jobs.push((async () => {
-            const found = await (this.opts.search ?? defaultSearch)(item.text, item.kind);
+            const found = await (this.opts.search ?? defaultSearch)(searchQuery, title ? 'lookup' : item.kind);
             results.push(...found);
             for (const r of found) if (!sources.includes(r.source)) sources.push(r.source);
           })());
@@ -291,7 +316,8 @@ export class Engine {
         // A spoken "pull up a picture of…" gets a full strip of pictures and no videos (and the
         // other way round); otherwise the usual few of each.
         const images: ImageResult[] = [];
-        const wantImages = this.opts.fetchImages && this.opts.fetchWeb && item.kind !== 'prompt' && item.wants !== 'videos';
+        // (a title's picture is its cover or poster, not whatever shares its name)
+        const wantImages = this.opts.fetchImages && this.opts.fetchWeb && item.kind !== 'prompt' && item.wants !== 'videos' && !title;
         if (wantImages) {
           const fetchImages = item.wants === 'images' ? (q: string) => commonsImages(q, 8) : (q: string) => (this.opts.images ?? defaultImages)(q, item.kind);
           jobs.push(fetchImages(item.text).then((found) => { images.push(...found); }, () => {}));
@@ -300,18 +326,20 @@ export class Engine {
         const wantVideos = this.opts.fetchVideos && this.opts.fetchWeb && item.kind !== 'prompt' && item.wants !== 'images';
         if (wantVideos) {
           const fetchVideos = item.wants === 'videos' ? (q: string) => youtubeSearch(q, 6) : (q: string) => (this.opts.videos ?? defaultVideos)(q, item.kind);
-          jobs.push(fetchVideos(item.text).then((found) => { videos.push(...found); }, () => {}));
+          jobs.push(fetchVideos(videoQuery).then((found) => { videos.push(...found); }, () => {}));
         }
         const settled = await Promise.allSettled(jobs);
         // The Wikipedia card's own picture leads the strip when there is one.
-        for (const r of results) if (r.image && !images.some((i) => i.url === r.image!.url)) images.unshift({ title: r.title, thumb: r.image.thumb, url: r.image.url, page: r.url, source: r.source });
+        // (a film's or show's poster is already there; a song gets the artist's picture too)
+        for (const r of results) if (r.image && !(info && info.medium !== 'song' && info.medium !== 'album') && !images.some((i) => i.url === r.image!.url)) images.unshift({ title: r.title, thumb: r.image.thumb, url: r.image.url, page: r.url, source: r.source });
+        if (info?.art) images.unshift({ title: info.by ? `${info.title} · ${info.by}` : info.title, thumb: info.art, url: info.art, page: info.links[0]?.url ?? info.art, source: info.source });
         item.results = results;
         item.images = images;
         item.videos = videos;
         if (videos.length && !sources.includes('youtube')) sources.push('youtube');
         item.sources = sources;
         const failed = settled.find((x): x is PromiseRejectedResult => x.status === 'rejected');
-        if (failed && !results.length && !item.answer && !videos.length) throw failed.reason;
+        if (failed && !results.length && !item.answer && !videos.length && !info) throw failed.reason;
       } catch (e) {
         this.emit({ type: 'error', now: this.now, text: `stage "${item.text}": ${e instanceof Error ? e.message : String(e)}` });
         item.results = results;

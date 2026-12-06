@@ -44,7 +44,7 @@ export const ITEMS_SCHEMA = {
       items: {
         type: 'object',
         properties: {
-          kind: { type: 'string', enum: ['search', 'lookup', 'prompt', 'media'] },
+          kind: { type: 'string', enum: ['search', 'lookup', 'prompt', 'media', 'song', 'movie', 'show'] },
           text: { type: 'string' },
           why: { type: 'string' },
           confidence: { type: 'number' },

@@ -33,6 +33,9 @@ Given the most recent transcript, propose up to N items. Each item is one of:
 - "search": a short web search query (3 to 8 words) for a fact, number, date, article or definition being discussed or disputed.
 - "lookup": a specific named thing (person, company, paper, book, product, place, law) worth having a card for.
 - "prompt": a question for an AI assistant, phrased as the question: a claim just made that is worth checking ("Is it true that ..."), two claims that conflict, a term used in a way that needs explaining here, or a "what if" someone posed.
+- "song": a song or album that was named. The text is "<title> by <artist>"; leave the artist out only when you do not know it.
+- "movie": a film that was named. The text is the film's title alone, with its year when the year was said or two films share the title.
+- "show": a TV series that was named. The text is the series' title alone.
 - "media": a specific video, clip, scene, chart, talk, interview, performance or image someone referenced or would want to see ("that interview where...", "the clip of...", "the scene in..."). Name the thing so a video search finds it.
 
 Rules:
@@ -41,6 +44,7 @@ Rules:
 - Strongly prefer items someone would plausibly say "pull that up" about: a contested fact, a name nobody can quite remember, a statistic, a date, a book or paper, "what was that called", "look that up".
 - When "documents on hand" are listed and the talk touches what one of them likely contains (a contract, a spec, minutes, a plan, a price list), propose a "lookup" in that document's own words (the thing inside it: "the loan end date", "the indemnity clause"), never the file name itself; it is searched before the web.
 - A spoken figure is a priority: a percentage, a count, a price, a year, a ratio, "X times". Propose the search that checks it, quoting the figure as said ("20% of apples are orange" -> search "share of apples that are orange"), confidence 0.8 or more.
+- A song, film or series named by its title is always "song", "movie" or "show", never "lookup" or "search", with confidence 0.8 or more. Use the title's real spelling, not the transcript's mishearing. Only titles that were actually said in the transcript, never one the topic merely reminds you of: a genre, an artist alone, "a movie" or "that show" is not a title. An artist, actor or director on their own is a "lookup".
 - Never propose: "clip of <speaker> discussing <topic>", "compare <speaker>'s views with ...", "summarize what <speaker> said", "history of <broad topic>", "context for ...". Those are filler. A "media" item exists only when a specific clip, scene, chart, photo or timestamp was referenced by the speakers.
 - A "prompt" item names the claim it checks ("Is it true that the Antikythera mechanism predicted eclipses?"), never "fact-check this" or "explain the discussion". One per call at most.
 - Do not repeat anything already in the queue (given). Do not propose near-duplicates.
@@ -48,7 +52,7 @@ Rules:
 - confidence is 0 to 1: how likely someone wants it within the next minute. Reserve 0.8+ for things that were named explicitly and matter to the point being made.
 - If nothing is worth staging, return an empty list. Empty is a good answer.
 
-Respond with JSON only: {"items":[{"kind":"search","text":"...","why":"...","confidence":0.7}]}`;
+Respond with JSON only: {"items":[{"kind":"search","text":"...","why":"...","confidence":0.7},{"kind":"song","text":"Hey Jude by The Beatles","why":"...","confidence":0.85}]}`;
 
 export class Anticipator {
   opts: AnticipatorOptions;
@@ -125,7 +129,7 @@ export function parseCandidates(raw: string, max: number): Candidate[] {
     : parsed && typeof parsed === 'object' && Array.isArray((parsed as { items?: unknown }).items)
       ? (parsed as { items: unknown[] }).items
       : [];
-  const kinds = new Set(['search', 'lookup', 'prompt', 'media']);
+  const kinds = new Set(['search', 'lookup', 'prompt', 'media', 'song', 'movie', 'show']);
   const out: Candidate[] = [];
   for (const x of list) {
     if (!x || typeof x !== 'object') continue;
