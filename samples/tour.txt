@@ -7,4 +7,12 @@
 [0:51] Okay, fair. You know what it reminds me of? That movie, Indiana Jones and the Dial of Destiny. The dial in it is basically this machine.
 [1:01] I have not seen it. But the song stuck in my head all week is Clocks, by Coldplay, which fits.
 [1:09] It does. Pull up a video of Clickspring cutting the gears. He is rebuilding the whole mechanism by hand.
-[1:18] That is the show. Go look at the dial, and we will see you next week.
+[1:18] Okay. Let's step out of the show for a moment. Everything that just appeared on the screen, nobody touched. Nobody typed anything. That was J-me.
+[1:30] So what is J-me? It is a small app that listens to whatever you are watching, or whoever you are talking to, and gets things ready before you ask. The search. The picture. The video. The question for your A.I.
+[1:46] Like the producer on a podcast. The host says, pull that up, and it is already up.
+[1:53] How does it work? Three parts. An ear, that turns speech into text. A brain, a small A.I. model that reads the text and decides what is worth pulling up. And a queue of cards, that fade away as the conversation moves on.
+[2:10] And all of that runs on your own computer. What it hears, and the transcript, never leave it. The only thing that goes out is the search for a card.
+[2:21] Why was it made? Because every good conversation has that moment. What was that movie called? Is that number even right? And by the time someone finds it on their phone, the moment is gone.
+[2:35] J-me keeps the moment. It is free, and it is open source. And if you want a friend to have it, here is how.
+[2:44] Pull up the J-me download page.
+[2:48] There it is. Copy the link, send it to a friend, and they can download J-me for Windows. Thanks for listening.

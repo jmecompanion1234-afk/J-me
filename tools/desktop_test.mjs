@@ -112,7 +112,7 @@ try {
   if (demoRun) {
     await page.exposeFunction('jmeTestCaption', (k) => { if (k && !captions.includes(k)) { captions.push(k); console.log('  caption: ' + k); } });
     await page.evaluate(() => new MutationObserver(() => window.jmeTestCaption(document.getElementById('democap').dataset.key)).observe(document.getElementById('democap'), { childList: true, attributes: true, characterData: true }));
-    await page.click('#demoplay');
+    await page.evaluate(() => window.jmeDemo());
   } else {
     await page.selectOption('#source', 'mic');
     await page.click('.sw');
@@ -140,7 +140,7 @@ try {
   await page.waitForTimeout(500);
   await shot('3-card-open');
   if (demoRun) {
-    const want = ['intro', 'ear', 'ask', 'images', 'math', 'videos'];
+    const want = ['intro', 'ear', 'ask', 'images', 'math', 'videos', 'share'];
     const missing = want.filter((k) => !captions.includes(k));
     if (missing.length) fail('the demo never explained: ' + missing.join(', '));
     console.log('demo captions:', captions.join(', '), '| bar:', await page.textContent('#democap'));

@@ -21,7 +21,8 @@ export const isTitleKind = (k: string): k is TitleKind => k === 'song' || k === 
 
 /** What the catalogues say about a song, an album, a film or a show that was named. */
 export interface TitleInfo {
-  medium: 'song' | 'album' | 'movie' | 'show';
+  /** app: J-me's own card, with where to get it */
+  medium: 'song' | 'album' | 'movie' | 'show' | 'app';
   title: string;
   /** the artist, the director, the network */
   by?: string;
@@ -38,6 +39,8 @@ export interface TitleInfo {
   /** where to hear or watch it. `own`: a service the person is signed in to (Spotify, Apple
    *  Music), so the link goes to their own browser, which hands it to the app when there is one. */
   links: { label: string; url: string; own?: boolean }[];
+  /** a link worth passing on: the card offers to copy it */
+  copy?: string;
   source: string;
 }
 

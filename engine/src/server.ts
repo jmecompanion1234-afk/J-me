@@ -455,6 +455,7 @@ export async function serve(o: ServeOptions): Promise<Served> {
       else if (msg.type === 'set' && msg.values) setSettings(msg.values, local);
       else if (msg.type === 'brain-get' && local) getBrain();
       else if (msg.type === 'ear-get' && local) ensureEar();
+      else if (msg.type === 'share') engine.share('asked for');
       else if (msg.type === 'start') {
         // The switch flipped on: a new listen starts from an empty queue, in the mode that
         // suits the source (the room decays faster than a podcast).

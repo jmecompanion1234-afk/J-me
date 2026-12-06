@@ -67,7 +67,7 @@
 .ti audio{width:100%;height:30px;margin-top:2px;display:block;color-scheme:dark}
 .tl{display:flex;flex-wrap:wrap;gap:5px;margin-top:5px}
 .tl a{border:1px solid #3a4050;border-radius:11px;padding:1px 9px;color:#e8e8ec;text-decoration:none;font-size:12px;line-height:18px}
-.tl a:hover{border-color:#f2b84b;color:#f2b84b}
+.tl a:hover{border-color:#f2b84b;color:#f2b84b}.tl a[data-copy]{background:#f2b84b;color:#111;border-color:#f2b84b;font-weight:600}
 .card.title{border-left:3px solid #6ea8fe}
 a.ai{display:inline-block;background:#c792ea;color:#111;border-radius:6px;padding:4px 10px;font-weight:600;font-size:12px;text-decoration:none}
 a.ai.small{background:transparent;color:#c792ea;padding:4px 0}a.ai:hover{filter:brightness(1.1)}
@@ -214,7 +214,8 @@ a.ai.here{background:#c792ea;color:#111;padding:4px 10px}.answer{margin-top:6px}
     // Opened, the whole blurb; closed, a line of it when there is nothing else to say.
     if (f.blurb && (full || !lines.length)) lines.push(`<div class="bl">${esc(full || f.blurb.length < 130 ? f.blurb : f.blurb.slice(0, 120).replace(/\s+\S*$/, '') + '…')}</div>`);
     if (f.preview) lines.push('<div class="au"></div>');
-    lines.push(`<div class="tl">${f.links.map((l) => `<a href="${esc(l.url)}" target="_blank" rel="noopener" data-beside="${l.own ? 'ai' : 'reader'}">${esc(l.label)}</a>`).join('')}</div>`);
+    const copy = f.copy ? `<a href="#" data-copy="${esc(f.copy)}">Copy the link</a>` : '';
+    lines.push(`<div class="tl">${copy}${f.links.map((l) => `<a href="${esc(l.url)}" target="_blank" rel="noopener" data-beside="${l.own ? 'ai' : 'reader'}">${esc(l.label)}</a>`).join('')}</div>`);
     return `<div class="ti ${f.medium === 'song' || f.medium === 'album' ? 'song' : ''}">${f.art ? `<img src="${esc(f.art)}" alt="" referrerpolicy="no-referrer" loading="lazy">` : ''}<div class="tb">${lines.join('')}</div></div>`;
   }
   function placeAudio(it, c) {
@@ -273,6 +274,13 @@ a.ai.here{background:#c792ea;color:#111;padding:4px 10px}.answer{margin-top:6px}
         c.querySelector('.pin').onclick = (e) => { e.stopPropagation(); send({ type: it.state === 'pinned' ? 'unpin' : 'pin', id: it.id }); };
         c.onclick = (e) => {
           if (e.target.tagName === 'AUDIO') return;
+          if (e.target.tagName === 'A' && e.target.dataset.copy) {
+            // the link, to paste into a message to someone
+            e.preventDefault();
+            const a = e.target;
+            navigator.clipboard.writeText(a.dataset.copy).then(() => { a.textContent = 'Copied ✓'; }, () => { a.textContent = a.dataset.copy; });
+            return;
+          }
           if (e.target.tagName === 'A') {
             if (e.target.dataset.answer) { e.preventDefault(); open = it.id; send({ type: 'answer', id: it.id, frontier }); render(); }
             else if (e.target.dataset.beside) { e.preventDefault(); openBeside(e.target.href, e.target.dataset.beside); }

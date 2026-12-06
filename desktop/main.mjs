@@ -239,6 +239,8 @@ async function main() {
   // Closing the window ends J-me: a listening tool should not keep running out of sight.
   win.on('closed', () => { win = null; reader = null; app.quit(); });
   await win.loadURL(origin + '/');
+  // `npm run app -- --demo`: the window opens and the demo starts playing.
+  if (process.argv.includes('--demo')) setTimeout(() => win?.webContents.executeJavaScript('window.jmeDemo && window.jmeDemo()', true).catch(() => {}), 2500);
 
   tray = new Tray(nativeImage.createFromPath(ICON).resize({ width: 16, height: 16 }));
   tray.on('click', toggleWindow);

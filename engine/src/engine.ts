@@ -64,6 +64,10 @@ export const defaultSearch: SearchFn = async (query, kind) => {
   return out;
 };
 
+/** Where J-me lives, for its own card. */
+export const J_ME_REPO = 'https://github.com/jmecompanion1234-afk/J-me';
+export const J_ME_DOWNLOAD = `${J_ME_REPO}/releases/latest`;
+
 export const DEFAULT_ENGINE: EngineOptions = {
   mode: 'room',
   windowSec: 60,
@@ -193,6 +197,11 @@ export class Engine {
   }
 
   private admitCue(cue: Cue, seg: TranscriptSegment): void {
+    // "Pull up the J-me download page": J-me's own card. (The ear hears the name several ways.)
+    if (cue.kind === 'lookup' && /\b(j[\s-]?me|jamie|jaime|jaymie|jay[\s-]?me|g[\s-]?me)\b.*\b(download|github|git ?hub|page|link|website|site|app)\b/i.test(cue.text)) {
+      this.share(`asked out loud ("${cue.phrase}")`, [seg]);
+      return;
+    }
     const names = { chatgpt: 'ChatGPT', claude: 'Claude', perplexity: 'Perplexity' } as const;
     // "Pull up the song Hey Jude", "look up the movie Arrival": a title, looked up as one.
     const named = cue.kind === 'lookup' ? cue.text.match(/^(?:the\s+)?(song|track|album|movie|film|show|series|tv show)\s+(?:called\s+)?(\S.*)$/i) : null;
@@ -275,12 +284,12 @@ export class Engine {
         // A prompt is answered by the local brain (when allowed) AND searched, so the card has
         // links even where the brain is slow; the "ask your AI" button needs nothing fetched.
         const jobs: Promise<void>[] = [];
-        if (item.kind === 'math') {
+        if (item.kind === 'math' || item.info?.medium === 'app') {
           // The calculator already answered; nothing to fetch.
           item.results = [];
           item.images = [];
           item.videos = [];
-          item.sources = ['calculator'];
+          item.sources = item.kind === 'math' ? ['calculator'] : ['j-me'];
           this.queue.markReady(item.id, this.now);
           return;
         }
@@ -358,6 +367,29 @@ export class Engine {
       this.queue.pin(item.id, this.now);
       this.stage(item);
     }
+    return item;
+  }
+
+/** J-me's own card: where to get it, with the link to copy and pass on. */
+  share(why = 'asked for', anchor: TranscriptSegment[] = this.transcript.window(this.now, 20)): QueueItem | undefined {
+    const [item] = this.queue.admit([{ kind: 'lookup', text: 'J-me: get it, or send it to a friend', why, confidence: 1 }], anchor, this.now, true);
+    if (!item) return undefined;
+    item.info = {
+      medium: 'app',
+      title: 'J-me',
+      by: 'free and open source',
+      detail: 'A private, on-device "pull that up" for any conversation. For Windows; the audio and the transcript stay on your computer.',
+      art: 'icon.png',
+      links: [{ label: 'Download for Windows', url: J_ME_DOWNLOAD, own: true }, { label: 'On GitHub', url: J_ME_REPO }],
+      copy: J_ME_DOWNLOAD,
+      source: 'j-me',
+    };
+    item.results = [];
+    item.images = [];
+    item.videos = [];
+    item.sources = ['j-me'];
+    this.queue.pin(item.id, this.now);
+    this.queue.markReady(item.id, this.now);
     return item;
   }
 

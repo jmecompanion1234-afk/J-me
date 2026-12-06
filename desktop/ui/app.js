@@ -314,6 +314,7 @@ const CAPTIONS = {
   song: 'A song was named: its card has the artist, a sample to play, and Spotify.',
   show: 'A series was named: its card has the cast and where to watch it.',
   videos: '"Pull up a video of…": the videos run in the second strip. Click one and it plays here.',
+  share: 'J-me\u2019s own card: "Copy the link" puts the download page on the clipboard, to send to a friend.',
   outro: 'That is the demo. Flip the switch at the top to listen to your own video or call. Your documents, the brain and the AI you hand off to are under ⚙.',
 };
 function nextCaption() {
@@ -344,6 +345,8 @@ function endDemo() {
 }
 /** The recording ended: the last cards are still arriving, then the switch goes off. */
 function demoOver() {
+  // (the hosts asked for J-me's own card; if the ear missed the name, it comes up all the same)
+  if (demoOn && !capSeen.has('share')) jme.send({ type: 'share' });
   demoTail = setTimeout(() => { if (demoOn && listenEl.checked) { listenEl.checked = false; stop(); } }, 20000);
 }
 async function playDemo() {
@@ -369,6 +372,7 @@ window.jmeDemo = playDemo;
 $('demostop').onclick = () => { if (demoOn && listenEl.checked) { listenEl.checked = false; stop(); } else barEl.classList.remove('on'); };
 $('demoplay').onclick = playDemo;
 $('setdemo').onclick = playDemo;
+$('setshare').onclick = () => { setEl.hidden = true; jme.send({ type: 'share' }); };
 $('w-demo').onclick = () => { $('w-done').click(); playDemo(); };
 $('demohide').onclick = () => { hintEl.classList.remove('on'); try { localStorage.setItem('jme:demo', '1'); } catch {} };
 try { if (!localStorage.getItem('jme:demo')) hintEl.classList.add('on'); } catch {}
@@ -385,6 +389,6 @@ jme.on((ev) => {
       else if (asked && it.kind === 'prompt') caption('ask');
       else if (!asked && (it.kind === 'search' || it.kind === 'lookup')) caption('brain');
     }
-    if (it.info) caption(it.info.medium === 'movie' ? 'movie' : it.info.medium === 'show' ? 'show' : 'song');
+    if (it.info) caption(it.info.medium === 'app' ? 'share' : it.info.medium === 'movie' ? 'movie' : it.info.medium === 'show' ? 'show' : 'song');
   }
 });

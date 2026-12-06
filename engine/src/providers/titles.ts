@@ -191,7 +191,7 @@ export async function titleLookup(text: string, kind: TitleKind, timeoutMs = 8_0
 
 /** What to search the videos for: the song itself, or the trailer. */
 export function titleVideoQuery(info: TitleInfo): string {
-  return info.medium === 'song' || info.medium === 'album' ? `${info.title} ${info.by ?? ''}`.trim() : `${info.title} ${info.year?.slice(0, 4) ?? ''} ${info.medium === 'show' ? 'series ' : ''}trailer`.replace(/\s+/g, ' ');
+  return info.medium === 'song' || info.medium === 'album' || info.medium === 'app' ? `${info.title} ${info.by ?? ''}`.trim() : `${info.title} ${info.year?.slice(0, 4) ?? ''} ${info.medium === 'show' ? 'series ' : ''}trailer`.replace(/\s+/g, ' ');
 }
 
 /** Was this title said? A small brain will name a film nobody mentioned; a title card needs
