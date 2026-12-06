@@ -15,6 +15,12 @@
   body.reading #main { flex: 0 0 var(--panel-w, 430px); }
   body.reading #reader { display: flex; }
   body.reading.reader-left #reader { order: -1; border-left: 0; border-right: 1px solid #262a33; }
+  #readertabs { display: flex; gap: 4px; padding: 6px 8px 0; }
+  #readertabs[hidden] { display: none; }
+  #readertabs button { font: inherit; font-size: 12.5px; flex: 0 1 220px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; cursor: pointer; color: #8a8f9c; background: transparent; border: 1px solid #262a33; border-bottom: 0; border-radius: 7px 7px 0 0; padding: 4px 10px; }
+  #readertabs button[aria-selected=true] { color: #e8e8ec; background: #171a21; border-color: #3a4050; }
+  #readertabs button:hover { color: #e8e8ec; }
+  #readertabs button:focus-visible { outline: 2px solid #f2b84b; outline-offset: -2px; }
   #readerbar { display: flex; align-items: center; gap: 4px; padding: 7px 8px; border-bottom: 1px solid #262a33; }
   #readerbar .ic:disabled { opacity: .35; cursor: default; }
   #readertitle { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 12px; color: #8a8f9c; padding: 0 4px; }
@@ -129,6 +135,7 @@
       <option value="both">Both (a call: them and me)</option>
     </select>
     <span class="lvl" title="What the ear is hearing"><i id="lvl"></i></span>
+    <button class="ic" id="savebtn" title="Save the transcript of this listen (what was said, and the cards that came up)" aria-label="Save the transcript">💾</button>
     <button class="ic" id="planbtn" title="Get ready: your plan (a playlist, topics, questions, links)" aria-label="Get ready: your plan">📋</button>
     <button class="ic desk" id="openpage" title="Open a web page beside the cards (X, a chat, anything)" aria-label="Open a web page beside the cards">🌐</button>
     <button class="ic desk" id="ontop" title="Stay on top of other windows">📌</button>
@@ -238,7 +245,11 @@ the indemnity clause"></textarea>
       <label class="f">A card's links open
         <select id="linkspref"><option value="inside">Inside J-me, beside the cards</option><option value="browser">In my own browser</option></select>
       </label>
-      <p>Inside J-me the window widens to show the page next to the cards, and closes back when you are done. <b>Ask ChatGPT</b> (or Claude, or Perplexity) opens there too: sign in to it there once and it is remembered. If its sign-in will not work inside J-me (signing in with Google is sometimes refused in an app), choose your own browser here. A song’s Spotify and Apple Music links always open in your own browser.</p>
+      <p>Inside J-me the window widens to show the page next to the cards, and closes back when you are done. A song’s Spotify and Apple Music links always open in your own browser.</p>
+      <label class="f">Ask ChatGPT, Claude or Perplexity opens
+        <select id="aipref"><option value="inside">Inside J-me, beside the cards</option><option value="browser">In my own browser, where I am signed in</option></select>
+      </label>
+      <p>Inside J-me you sign in to it once, with an email and password or an emailed code. “Continue with Google” is refused inside any app: if that is how you sign in, choose your own browser. J-me then steps out of the way so the page can be seen, and is on top again when you come back to it.</p>
     </section>
   </div>
 
@@ -266,6 +277,7 @@ the indemnity clause"></textarea>
 </div>
 
 <div id="reader">
+  <div id="readertabs" role="tablist" aria-label="Pages open beside the cards" hidden></div>
   <div id="readerbar">
     <button class="ic" id="rback" title="Back" aria-label="Back">←</button>
     <button class="ic" id="rfwd" title="Forward" aria-label="Forward">→</button>
@@ -274,7 +286,7 @@ the indemnity clause"></textarea>
     <input type="text" id="raddr" spellcheck="false" autocomplete="off" aria-label="Address, or words to search for" placeholder="Address, or search">
     <button class="ic" id="rread" title="Read the comments on this page: a song asked for becomes a request card" aria-label="Read the comments on this page" aria-pressed="false">💬</button>
     <button class="ic" id="rout" title="Open this page in my own browser" aria-label="Open in my browser">↗</button>
-    <button class="ic" id="rclose" title="Close the page" aria-label="Close the page">×</button>
+    <button class="ic" id="rclose" title="Close this page" aria-label="Close this page">×</button>
   </div>
   <div id="readerhole"></div>
 </div>

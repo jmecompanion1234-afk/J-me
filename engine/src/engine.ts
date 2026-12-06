@@ -117,9 +117,39 @@ export class Engine {
     this.emit({ type: 'status', now: this.now, text });
   }
 
+  private lastListen: { segments: TranscriptSegment[]; cards: QueueItem[] } | null = null;
+  private cardsOf(since: number): QueueItem[] {
+    const seen = new Set<string>();
+    return [...this.queue.history, ...this.queue.snapshot()].filter((i) => i.born >= since - 1 && !seen.has(i.id) && !!seen.add(i.id)).sort((a, b) => a.born - b.born);
+  }
+
+  /** What was said in this listen (or, before the next one has begun, in the last), as a text
+   *  to keep: each line with its time, then the cards that came up and their first link. */
+  record(): { text: string; lines: number } {
+    const live = this.transcript.segments;
+    const segments = live.length ? live : this.lastListen?.segments ?? [];
+    if (!segments.length) return { text: '', lines: 0 };
+    const cards = live.length ? this.cardsOf(live[0].t0) : this.lastListen?.cards ?? [];
+    const t0 = segments[0].t0;
+    const at = (t: number) => { const s = Math.max(0, Math.round(t - t0)); const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60); return `[${h ? `${h}:${String(m).padStart(2, '0')}` : m}:${String(s % 60).padStart(2, '0')}]`; };
+    const out = ['J-me transcript', `Length: ${at(segments[segments.length - 1].t1).slice(1, -1)}`, ''];
+    for (const s of segments) out.push(`${at(s.t0)} ${s.speaker ? `${s.speaker}: ` : ''}${s.text.trim()}`);
+    if (cards.length) {
+      out.push('', 'What came up', '');
+      for (const c of cards) {
+        const name = c.info ? `${c.info.title}${c.info.by ? ` · ${c.info.by}` : ''}` : c.text;
+        const link = c.info?.copy ?? c.info?.links[0]?.url ?? c.results?.[0]?.url ?? '';
+        out.push(`${at(c.born)} ${name}${c.why ? `  (${c.why})` : ''}${link ? `\n        ${link}` : ''}`);
+      }
+    }
+    return { text: out.join('\n') + '\n', lines: segments.length };
+  }
+
   /** A fresh listen: everything live goes to history, the transcript empties, the queue shows empty. */
   reset(): void {
     this.queue.close(this.now);
+    // the listen that just ended can still be saved, until the next one has something to say
+    if (this.transcript.segments.length) this.lastListen = { segments: [...this.transcript.segments], cards: this.cardsOf(this.transcript.segments[0].t0) };
     this.transcript.segments.length = 0;
     this.lastAnticipate = -Infinity;
     this.emit({ type: 'queue', now: this.now, items: [] });

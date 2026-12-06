@@ -182,6 +182,18 @@ that folder, so each project folder has its own plan, comes back when the folder
 again, and can be written by hand; the folder's documents answer the cards as before. Only
 the playlist link and the song titles go out, to Spotify and the song catalogue.
 
+**Pages beside the cards, in tabs.** The reader keeps up to three pages at once, each in a
+tab: the room (🌐), a card's link or video, and your AI. Asking ChatGPT, Claude or Perplexity
+opens in its own tab, so the video or the room stays where it was (a video goes on playing,
+the room's comments go on being read). × closes the tab in front. Settings choose where the AI
+opens: inside J-me (sign in there once; "Continue with Google" is refused inside any app, so
+use an email and password or an emailed code), or your own browser, in which case J-me steps
+out of the way so the page can be seen and is on top again when you come back to it.
+
+**Saving the transcript.** 💾 saves what was said in this listen as a text file, each line with
+its time, followed by the cards that came up and their first link. After you stop listening it
+is still there to save, until the next listen has begun.
+
 **Inviting listeners.** At the foot of the plan page, "Invite your listeners" takes what the
 room is called, who hosts it, when, and the room's link, and copies a link to an invitation
 page (`site/invite/`, served from the project's own site). The page shows those four lines

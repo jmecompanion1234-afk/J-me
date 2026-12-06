@@ -441,6 +441,13 @@ export async function serve(o: ServeOptions): Promise<Served> {
   const uiRoot = path.resolve(o.uiDir);
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url ?? '/', 'http://x');
+    // The transcript of this listen, to keep: only for this machine.
+    if (url.pathname === '/api/transcript') {
+      if (!isLoopback(req.socket.remoteAddress)) { res.writeHead(403).end(); return; }
+      res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
+      res.end(JSON.stringify(engine.record()));
+      return;
+    }
     if (url.pathname === '/api/brain') {
       // The settings view's model list. Only this machine may ask.
       if (!isLoopback(req.socket.remoteAddress)) { res.writeHead(403).end(); return; }

@@ -113,8 +113,9 @@ const ontopBtn = $('ontop'), ontopBox = $('ontopbox');
 const linksEl = $('linkspref');
 const showOnTop = (on) => { ontopBtn.classList.toggle('on', on); ontopBox.checked = on; ontopBtn.title = on ? 'Staying on top of other windows (click to release)' : 'Stay on top of other windows'; };
 if (desk) {
-  desk.getWindow().then((w) => { if (w) { showOnTop(w.onTop); linksEl.value = w.links || 'inside'; } });
+  desk.getWindow().then((w) => { if (w) { showOnTop(w.onTop); linksEl.value = w.links || 'inside'; $('aipref').value = w.ai || 'inside'; } });
   linksEl.onchange = async () => { linksEl.value = await desk.setLinks(linksEl.value); };
+  $('aipref').onchange = async (e) => { e.target.value = await desk.setAi(e.target.value); };
   desk.onWindow((w) => showOnTop(!!w.onTop));
   ontopBtn.onclick = async () => showOnTop(await desk.setOnTop(!ontopBtn.classList.contains('on')));
   ontopBox.onchange = async () => showOnTop(await desk.setOnTop(ontopBox.checked));
@@ -290,6 +291,20 @@ if (desk && desk.reader) {
     b.textContent = st.loading ? 'Loading…' : st.title || host;
     t.append(b, host ? '  ' + host : '');
     t.title = st.url || '';
+    // the pages open in the reader, when there is more than one
+    const tabsEl = $('readertabs'), tabs = st.tabs || [];
+    tabsEl.hidden = tabs.length < 2;
+    tabsEl.textContent = '';
+    const NAME = { room: '🌐 ', link: '', ai: '✦ ' };
+    for (const tb of tabs) {
+      const b = document.createElement('button');
+      b.setAttribute('role', 'tab');
+      b.setAttribute('aria-selected', tb.active ? 'true' : 'false');
+      b.textContent = (NAME[tb.slot] || '') + (tb.reading ? '💬 ' : '') + (tb.title || (tb.slot === 'ai' ? 'Your AI' : tb.slot === 'room' ? 'The room' : 'Page'));
+      b.title = b.textContent;
+      b.onclick = () => desk.reader.tab(tb.slot);
+      tabsEl.append(b);
+    }
     $('rback').disabled = !st.canBack;
     $('rfwd').disabled = !st.canForward;
     const addr = $('raddr');
@@ -492,4 +507,26 @@ $('invsee').onclick = () => {
   const url = inviteLink();
   if (!url) return;
   if (window.jmeDesktop) { $('closeplan').click(); window.jmeDesktop.openLink(url, 'reader'); } else window.open(url, '_blank', 'noopener');
+};
+
+// ---- keeping the transcript ----
+// What was said in this listen (or the last one, until the next has begun), with the cards that
+// came up, as a text file where the person says.
+$('savebtn').onclick = async () => {
+  let rec = null;
+  try { rec = await (await fetch('/api/transcript')).json(); } catch {}
+  if (!rec || !rec.lines) { note('nothing has been said yet: there is no transcript to save'); return; }
+  const d = new Date(), p = (n) => String(n).padStart(2, '0');
+  const name = 'J-me transcript ' + d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + p(d.getMinutes());
+  const text = rec.text.replace('J-me transcript\n', 'J-me transcript\nSaved: ' + d.toLocaleString() + '\n');
+  if (window.jmeDesktop && window.jmeDesktop.saveText) {
+    const where = await window.jmeDesktop.saveText(name, text);
+    if (where) note('transcript saved: ' + where);
+  } else {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([text], { type: 'text/plain' }));
+    a.download = name + '.txt';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  }
 };

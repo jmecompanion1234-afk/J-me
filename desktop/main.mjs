@@ -28,7 +28,7 @@ let host = null;
 let origin = '';
 let listening = false;
 let quitting = false;
-let state = { onTop: true, bounds: null, links: 'inside', page: 'https://x.com' };
+let state = { onTop: true, bounds: null, links: 'inside', ai: 'inside', page: 'https://x.com' };
 try { state = { ...state, ...JSON.parse(readFileSync(WINDOW_FILE, 'utf8')) }; } catch {}
 const saveState = () => { try { writeFileSync(WINDOW_FILE, JSON.stringify(state)); } catch {} };
 
@@ -80,6 +80,11 @@ function setOnTop(on) {
 const READER_PARTITION = 'persist:jme-reader';
 const web = (url) => typeof url === 'string' && /^https?:\/\//i.test(url);
 let reader = null;
+// The reader holds up to three pages at once, each in a tab of its own, so one does not push
+// another out: the room (the page opened with the globe: X, a chat), a card's link or video,
+// and the hand-off to the person's AI. A page keeps running while another tab is in front (a
+// video goes on playing; the room's comments go on being read).
+const SLOTS = ['room', 'link', 'ai'];
 
 function sendReader() {
   if (!win || win.isDestroyed()) return;
@@ -87,33 +92,43 @@ function sendReader() {
   const wc = reader.view.webContents;
   win.webContents.send('jme:reader', {
     open: true, side: reader.side, panelW: reader.panelW, url: wc.getURL() || reader.url, title: wc.getTitle(),
-    canBack: wc.navigationHistory.canGoBack(), canForward: wc.navigationHistory.canGoForward(), loading: wc.isLoading(), reading: !!reading,
+    canBack: wc.navigationHistory.canGoBack(), canForward: wc.navigationHistory.canGoForward(), loading: wc.isLoading(),
+    reading: !!reading && reading.view === reader.view,
+    slot: reader.slot,
+    tabs: SLOTS.filter((s) => reader.tabs[s]).map((s) => ({ slot: s, title: reader.tabs[s].webContents.getTitle(), active: s === reader.slot, reading: !!reading && reading.view === reader.tabs[s] })),
   });
 }
 
 function placeReader() {
   if (!reader || !win) return;
+  for (const s of SLOTS) { const v = reader.tabs[s]; if (v) v.setVisible(v === reader.view); }
   if (reader.full) { const [w, h] = win.getContentSize(); reader.view.setBounds({ x: 0, y: 0, width: w, height: h }); }
   else if (reader.hole) reader.view.setBounds(reader.hole);
 }
 
-function openReader(url) {
-  if (!win || !web(url) || ours(url)) return;
-  if (!reader) {
-    const view = new WebContentsView({ webPreferences: { partition: READER_PARTITION, sandbox: true, contextIsolation: true, nodeIntegration: false } });
-    const wc = view.webContents;
-    // Some sites turn away anything that does not look like a plain browser.
-    wc.setUserAgent(wc.getUserAgent().replace(/\s(Electron|J-me|j-me)\/\S+/g, ''));
-    wc.setWindowOpenHandler(({ url: u }) => { if (web(u) && !ours(u)) void wc.loadURL(u).catch(() => {}); return { action: 'deny' }; });
-    const stay = (e, u) => { if (!web(u) || ours(u)) e.preventDefault(); };
-    wc.on('will-navigate', stay);
-    wc.on('will-redirect', stay);
-    for (const ev of ['did-navigate', 'did-navigate-in-page', 'page-title-updated', 'did-start-loading', 'did-stop-loading']) wc.on(ev, sendReader);
-    // another page: what is already on it is not a new comment
-    for (const ev of ['did-navigate', 'did-navigate-in-page']) wc.on(ev, () => { if (reading) reading.primed = false; });
-    wc.on('enter-html-full-screen', () => { if (reader) { reader.full = true; placeReader(); } });
-    wc.on('leave-html-full-screen', () => { if (reader) { reader.full = false; placeReader(); } });
+/** One page of the reader: apart from J-me, in the reader's own session. */
+function readerView() {
+  const view = new WebContentsView({ webPreferences: { partition: READER_PARTITION, sandbox: true, contextIsolation: true, nodeIntegration: false } });
+  const wc = view.webContents;
+  // Some sites turn away anything that does not look like a plain browser.
+  wc.setUserAgent(wc.getUserAgent().replace(/\s(Electron|J-me|j-me)\/\S+/g, ''));
+  wc.setWindowOpenHandler(({ url: u }) => { if (web(u) && !ours(u)) void wc.loadURL(u).catch(() => {}); return { action: 'deny' }; });
+  const stay = (e, u) => { if (!web(u) || ours(u)) e.preventDefault(); };
+  wc.on('will-navigate', stay);
+  wc.on('will-redirect', stay);
+  for (const ev of ['did-navigate', 'did-navigate-in-page', 'page-title-updated', 'did-start-loading', 'did-stop-loading']) wc.on(ev, sendReader);
+  // another page: what is already on it is not a new comment
+  for (const ev of ['did-navigate', 'did-navigate-in-page']) wc.on(ev, () => { if (reading && reading.view === view) reading.primed = false; });
+  wc.on('enter-html-full-screen', () => { if (reader && reader.view === view) { reader.full = true; placeReader(); } });
+  wc.on('leave-html-full-screen', () => { if (reader && reader.view === view) { reader.full = false; placeReader(); } });
+  return view;
+}
 
+/** Show a page in the reader, in its tab. With no address, the tab is only brought to the front. */
+function openReader(url, slot = 'link') {
+  if (!win || (url && (!web(url) || ours(url)))) return;
+  if (!reader) {
+    if (!url) return;
     const fixed = win.isMaximized() || win.isFullScreen();
     const b = win.getBounds();
     const area = screen.getDisplayMatching(b).workArea;
@@ -128,25 +143,51 @@ function openReader(url) {
       win.setBounds({ x, y: b.y, width, height: b.height });
     }
     const wide = win.getBounds();
+    reader = { view: null, slot, tabs: {}, side, panelW, url, hole: null, full: false, fixed, before: b, wide };
+  }
+  let view = reader.tabs[slot];
+  if (!view) {
+    if (!url) return;
+    view = reader.tabs[slot] = readerView();
     win.contentView.addChildView(view);
     view.setBounds({ x: 0, y: 0, width: 0, height: 0 });
-    reader = { view, side, panelW, url, hole: null, full: false, fixed, before: b, wide };
   }
-  reader.url = url;
-  void reader.view.webContents.loadURL(url).catch(() => {});
+  reader.view = view;
+  reader.slot = slot;
+  reader.full = false;
+  if (url) { reader.url = url; void view.webContents.loadURL(url).catch(() => {}); }
+  placeReader();
   sendReader();
   win.show();
+}
+
+/** Close one tab; the reader closes with its last one. */
+function closeTab(slot) {
+  if (!reader) return;
+  const view = reader.tabs[slot];
+  if (!view) return;
+  const left = SLOTS.filter((s) => s !== slot && reader.tabs[s]);
+  if (!left.length) { closeReader(); return; }
+  if (reading && reading.view === view) setReading(false);
+  if (slot === 'room') { const at = view.webContents.getURL(); if (web(at)) { state.page = at; saveState(); } }
+  delete reader.tabs[slot];
+  if (win && !win.isDestroyed()) win.contentView.removeChildView(view);
+  view.webContents.close();
+  if (reader.view === view) openReader('', left[0]);
+  else sendReader();
 }
 
 function closeReader() {
   if (!reader) return;
   setReading(false);
-  const at = reader.view.webContents.getURL();
+  const room = reader.tabs.room;
+  const at = room ? room.webContents.getURL() : '';
   if (web(at)) { state.page = at; saveState(); }
-  const { view, side, fixed, before, wide } = reader;
+  const { tabs, side, fixed, before, wide } = reader;
   reader = null;
+  const views = SLOTS.map((s) => tabs[s]).filter(Boolean);
   if (win && !win.isDestroyed()) {
-    win.contentView.removeChildView(view);
+    for (const view of views) win.contentView.removeChildView(view);
     if (!fixed && !win.isMaximized() && !win.isFullScreen()) {
       // Back exactly where it was; or, if the window was moved or resized meanwhile, the cards
       // go back to the width they had, where they are now.
@@ -157,7 +198,7 @@ function closeReader() {
       saveState();
     }
   }
-  view.webContents.close();
+  for (const view of views) view.webContents.close();
   sendReader();
 }
 
@@ -179,9 +220,10 @@ const READ_PAGE = `(() => {
 let reading = null;
 async function readOnce() {
   if (!reader || !reading || reading.busy) return;
+  const from = reading.view;
   reading.busy = true;
   let found = [];
-  try { found = await reader.view.webContents.executeJavaScript(READ_PAGE, true); } catch {}
+  try { found = await from.webContents.executeJavaScript(READ_PAGE, true); } catch {}
   if (!reading) return;
   reading.busy = false;
   const fresh = [];
@@ -194,9 +236,10 @@ async function readOnce() {
   if (fresh.length && win && !win.isDestroyed()) win.webContents.send('jme:comments', fresh);
 }
 function setReading(on) {
+  if (on && reading && reader && reading.view !== reader.view) { clearInterval(reading.timer); reading = null; }   // it moves to the page in front
   if (!!reading === !!on) return;
   if (reading) { clearInterval(reading.timer); reading = null; }
-  else if (reader) { reading = { seen: new Set(), primed: false, busy: false, timer: setInterval(readOnce, 3000) }; void readOnce(); }
+  else if (reader) { reading = { view: reader.view, seen: new Set(), primed: false, busy: false, timer: setInterval(readOnce, 3000) }; void readOnce(); }
   sendReader();
 }
 
@@ -209,14 +252,24 @@ function toUrl(text) {
   return 'https://duckduckgo.com/?q=' + encodeURIComponent(t);
 }
 
+/** Hand a page to the person's own browser, and step out of its way: a window that stays on
+ *  top would cover the page that was just asked for. J-me goes back on top when it is next used. */
+function outside(url) {
+  if (win && !win.isDestroyed() && state.onTop) {
+    win.setAlwaysOnTop(false);
+    win.once('focus', () => { if (state.onTop) win.setAlwaysOnTop(true, 'screen-saver'); });
+  }
+  void shell.openExternal(url);
+}
+
 /** A link from a card. It opens beside the cards, and so does a hand-off to the person's AI
  *  (they sign in there once, and it is kept): the window stays on top, so a browser behind it
  *  would not be seen. A link marked as their own (a song on Spotify, which their browser hands
  *  to the app) goes to their browser, and so does everything when they prefer that. */
 function openLink(url, kind) {
   if (!web(url) || ours(url)) return;
-  if (kind === 'own' || state.links === 'browser') void shell.openExternal(url);
-  else openReader(url);
+  if (kind === 'own' || state.links === 'browser' || (kind === 'ai' && state.ai === 'browser')) outside(url);
+  else openReader(url, kind === 'ai' ? 'ai' : 'link');
 }
 
 function buildTray() {
@@ -260,7 +313,7 @@ async function main() {
   const rses = session.fromPartition(READER_PARTITION);
   rses.setPermissionRequestHandler((_wc, permission, cb) => cb(permission === 'fullscreen'));
   rses.setPermissionCheckHandler((_wc, permission) => permission === 'fullscreen');
-  rses.on('will-download', (e, item) => { e.preventDefault(); const u = item.getURL(); if (web(u)) void shell.openExternal(u); });
+  rses.on('will-download', (e, item) => { e.preventDefault(); const u = item.getURL(); if (web(u)) outside(u); });
 
   const b = state.bounds;
   win = new BrowserWindow({
@@ -309,13 +362,27 @@ async function main() {
 
 // The page's requests. Only J-me's own page is answered.
 const fromOurs = (e) => ours(e.senderFrame?.url);
+// Keep a text (the transcript) where the person says. Resolves to the path, or '' when cancelled.
+ipcMain.handle('jme:save-text', async (e, name, text) => {
+  if (!fromOurs(e) || !win || typeof text !== 'string') return '';
+  const safe = String(name || 'J-me transcript').replace(/[\\/:*?"<>|]/g, ' ').slice(0, 80);
+  const r = await dialog.showSaveDialog(win, { title: 'Save the transcript', defaultPath: path.join(app.getPath('documents'), safe + '.txt'), filters: [{ name: 'Text', extensions: ['txt'] }] });
+  if (r.canceled || !r.filePath) return '';
+  writeFileSync(r.filePath, text.replace(/\r?\n/g, '\r\n'));
+  return r.filePath;
+});
 ipcMain.handle('jme:pick-folder', async (e) => {
   if (!fromOurs(e) || !win) return '';
   const r = await dialog.showOpenDialog(win, { title: 'Choose the folder of your documents', properties: ['openDirectory'] });
   return r.canceled || !r.filePaths[0] ? '' : r.filePaths[0];
 });
-ipcMain.handle('jme:get-window', (e) => (fromOurs(e) ? { onTop: state.onTop, links: state.links, hotkeys: { show: 'Ctrl+Shift+J', listen: 'Ctrl+Shift+L' } } : null));
+ipcMain.handle('jme:get-window', (e) => (fromOurs(e) ? { onTop: state.onTop, links: state.links, ai: state.ai, hotkeys: { show: 'Ctrl+Shift+J', listen: 'Ctrl+Shift+L' } } : null));
 ipcMain.handle('jme:set-on-top', (e, on) => { if (fromOurs(e)) setOnTop(on); return state.onTop; });
+// Where "Ask ChatGPT / Claude / Perplexity" opens: some sign-ins (Google's) refuse a page inside an app.
+ipcMain.handle('jme:set-ai', (e, where) => {
+  if (fromOurs(e) && (where === 'inside' || where === 'browser')) { state.ai = where; saveState(); }
+  return state.ai;
+});
 ipcMain.handle('jme:set-links', (e, where) => {
   if (fromOurs(e) && (where === 'inside' || where === 'browser')) { state.links = where; saveState(); if (where === 'browser') closeReader(); }
   return state.links;
@@ -328,16 +395,23 @@ ipcMain.on('jme:reader-bounds', (e, rect) => {
   placeReader();
 });
 // A page beside the cards that is not a card's link: the last one that was open (X, to begin with).
-ipcMain.on('jme:open-page', (e) => { if (fromOurs(e)) { if (reader) closeReader(); else openReader(web(state.page) ? state.page : 'https://x.com'); } });
-ipcMain.on('jme:reader-go', (e, text) => { if (fromOurs(e)) { const u = toUrl(text); if (u && !ours(u)) openReader(u); } });
+// The globe again, with that page in front, closes it.
+ipcMain.on('jme:open-page', (e) => {
+  if (!fromOurs(e)) return;
+  if (reader && reader.slot === 'room') closeTab('room');
+  else if (reader && reader.tabs.room) openReader('', 'room');
+  else openReader(web(state.page) ? state.page : 'https://x.com', 'room');
+});
+ipcMain.on('jme:reader-go', (e, text) => { if (fromOurs(e)) { const u = toUrl(text); if (u && !ours(u)) openReader(u, reader ? reader.slot : 'room'); } });
 ipcMain.on('jme:reader-do', (e, what) => {
   if (!fromOurs(e) || !reader) return;
+  if (typeof what === 'string' && what.startsWith('tab:')) { const slot = what.slice(4); if (SLOTS.includes(slot) && reader.tabs[slot]) openReader('', slot); return; }
   const wc = reader.view.webContents;
   if (what === 'back') { if (wc.navigationHistory.canGoBack()) wc.navigationHistory.goBack(); }
   else if (what === 'forward') { if (wc.navigationHistory.canGoForward()) wc.navigationHistory.goForward(); }
   else if (what === 'reload') wc.reload();
-  else if (what === 'external') { const u = wc.getURL() || reader.url; if (web(u)) void shell.openExternal(u); }
-  else if (what === 'close') closeReader();
+  else if (what === 'external') { const u = wc.getURL() || reader.url; if (web(u)) outside(u); }
+  else if (what === 'close') closeTab(reader.slot);
   else if (what === 'read-on') setReading(true);
   else if (what === 'read-off') setReading(false);
 });

@@ -14,7 +14,11 @@ contextBridge.exposeInMainWorld('jmeDesktop', {
   /** Tell the shell whether J-me is listening (the tray shows it). */
   listening: (on) => ipcRenderer.send('jme:listening', !!on),
   /** Where a card's links open: 'inside' (the reader beside the cards) or 'browser'. */
+  /** A native save dialog for a text; resolves to the path, or '' when cancelled. */
+  saveText: (name, text) => ipcRenderer.invoke('jme:save-text', String(name), String(text)),
   setLinks: (where) => ipcRenderer.invoke('jme:set-links', where),
+  /** 'inside' or 'browser': where the hand-off to the person's AI opens */
+  setAi: (where) => ipcRenderer.invoke('jme:set-ai', where),
   /** Open a link. kind 'ai' (a hand-off to the person's own AI) always goes to their browser. */
   openLink: (url, kind) => ipcRenderer.send('jme:open-link', String(url), kind === 'ai' || kind === 'own' ? kind : 'reader'),
   /** Open (or close) a page beside the cards that is not a card's link. */
@@ -30,6 +34,8 @@ contextBridge.exposeInMainWorld('jmeDesktop', {
     reload: () => ipcRenderer.send('jme:reader-do', 'reload'),
     external: () => ipcRenderer.send('jme:reader-do', 'external'),
     close: () => ipcRenderer.send('jme:reader-do', 'close'),
+    /** bring another of the reader's pages to the front: 'room', 'link' or 'ai' */
+    tab: (slot) => ipcRenderer.send('jme:reader-do', 'tab:' + String(slot)),
     /** go to an address, or search for words */
     go: (text) => ipcRenderer.send('jme:reader-go', String(text)),
     /** read the comments on the page (a chat, the replies under a live post) as requests */
