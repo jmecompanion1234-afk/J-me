@@ -275,14 +275,61 @@ jme.on((ev) => {
 // ---- the reader: a card's link, shown beside the cards ----
 if (desk && desk.reader) {
   const hole = $('readerhole');
-  const place = () => { if (!document.body.classList.contains('reading')) return; const r = hole.getBoundingClientRect(); desk.reader.bounds({ x: r.left, y: r.top, width: r.width, height: r.height }); };
+  const place = () => { if (!document.body.classList.contains('reading')) return; if (document.body.classList.contains('splitting')) { desk.reader.bounds({ x: 0, y: 0, width: 0, height: 0 }); return; } const r = hole.getBoundingClientRect(); desk.reader.bounds({ x: r.left, y: r.top, width: r.width, height: r.height }); };
   new ResizeObserver(place).observe(hole);
   window.addEventListener('resize', place);
+  // The line between the cards and the page can be dragged (or moved with the arrow keys). The
+  // width chosen is kept. While it is dragged the page steps aside: it is a separate view that
+  // would otherwise take the mouse as soon as the pointer crossed onto it.
+  const split = $('split');
+  let openW = 430;
+  const setPanel = (w) => {
+    const max = Math.max(240, document.documentElement.clientWidth - 320);
+    const px = Math.round(Math.max(240, Math.min(max, w)));
+    document.body.style.setProperty('--panel-w', px + 'px');
+    split.setAttribute('aria-valuenow', String(px));
+    return px;
+  };
+  const keep = (px) => { try { localStorage.setItem('jme-panel-w', String(px)); } catch {} };
+  split.onpointerdown = (e) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    document.body.classList.add('splitting');
+    place();
+    const left = document.body.classList.contains('reader-left');
+    let px = 0;
+    // The page has stepped aside, so the whole window is ours to follow the pointer over.
+    const move = (ev) => { if (!(ev.buttons & 1)) { done(); return; } px = setPanel(left ? document.documentElement.clientWidth - ev.clientX : ev.clientX); };
+    const done = () => {
+      window.removeEventListener('pointermove', move, true);
+      window.removeEventListener('pointerup', done, true);
+      window.removeEventListener('pointercancel', done, true);
+      window.removeEventListener('blur', done);
+      document.body.classList.remove('splitting');
+      if (px) keep(px);
+      requestAnimationFrame(place);
+    };
+    window.addEventListener('pointermove', move, true);
+    window.addEventListener('pointerup', done, true);
+    window.addEventListener('pointercancel', done, true);
+    window.addEventListener('blur', done);
+  };
+  split.onkeydown = (e) => {
+    const left = document.body.classList.contains('reader-left');
+    const step = e.key === 'ArrowLeft' ? -24 : e.key === 'ArrowRight' ? 24 : 0;
+    if (!step) return;
+    e.preventDefault();
+    keep(setPanel((parseFloat(getComputedStyle(document.body).getPropertyValue('--panel-w')) || openW) + (left ? -step : step)));
+    requestAnimationFrame(place);
+  };
+  split.ondblclick = () => { try { localStorage.removeItem('jme-panel-w'); } catch {} setPanel(openW); requestAnimationFrame(place); };
+  window.addEventListener('resize', () => { if (document.body.classList.contains('reading')) setPanel(parseFloat(getComputedStyle(document.body).getPropertyValue('--panel-w')) || openW); });
   desk.reader.onState((st) => {
     document.body.classList.toggle('reading', !!st.open);
     document.body.classList.toggle('reader-left', st.open && st.side === 'left');
     if (!st.open) return;
-    document.body.style.setProperty('--panel-w', st.panelW + 'px');
+    openW = st.panelW;
+    setPanel(Number(localStorage.getItem('jme-panel-w')) || st.panelW);
     let host = '';
     try { host = new URL(st.url).host.replace(/^www\./, ''); } catch {}
     const t = $('readertitle');

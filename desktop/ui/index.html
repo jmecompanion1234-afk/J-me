@@ -15,6 +15,14 @@
   body.reading #main { flex: 0 0 var(--panel-w, 430px); }
   body.reading #reader { display: flex; }
   body.reading.reader-left #reader { order: -1; border-left: 0; border-right: 1px solid #262a33; }
+  /* the line between the cards and the page: drag it to give either more room */
+  #split { display: none; flex: 0 0 7px; cursor: col-resize; background: #171a21; border-left: 1px solid #262a33; border-right: 1px solid #262a33; box-sizing: border-box; touch-action: none; }
+  body.reading #split { display: block; }
+  #split:hover, #split:focus-visible, body.splitting #split { background: #f2b84b; outline: 0; }
+  body.reading #reader { border-left: 0; }
+  body.reading.reader-left #reader { order: -2; border-right: 0; }
+  body.reading.reader-left #split { order: -1; }
+  body.splitting { cursor: col-resize; user-select: none; }
   #readertabs { display: flex; gap: 4px; padding: 6px 8px 0; }
   #readertabs[hidden] { display: none; }
   #readertabs button { font: inherit; font-size: 12.5px; flex: 0 1 220px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; cursor: pointer; color: #8a8f9c; background: transparent; border: 1px solid #262a33; border-bottom: 0; border-radius: 7px 7px 0 0; padding: 4px 10px; }
@@ -280,6 +288,7 @@ the indemnity clause"></textarea>
   </div>
 </div>
 
+<div id="split" role="separator" aria-orientation="vertical" aria-label="Width of the cards: drag, or use the arrow keys" tabindex="0" title="Drag to give the page more room, or the cards"></div>
 <div id="reader">
   <div id="readertabs" role="tablist" aria-label="Pages open beside the cards" hidden></div>
   <div id="readerbar">

@@ -196,6 +196,10 @@ opens: inside J-me (sign in there once; "Continue with Google" is refused inside
 use an email and password or an emailed code), or your own browser, in which case J-me steps
 out of the way so the page can be seen and is on top again when you come back to it.
 
+**More room for the page, or for the cards.** The line between the cards and the page can be
+dragged either way (or moved with the arrow keys when it has the focus); the cards go down to
+240 across. The width is kept. A double-click on the line puts it back.
+
 **Saving the transcript.** 💾 saves what was said in this listen as a text file, each line with
 its time, followed by the cards that came up and their first link. After you stop listening it
 is still there to save, until the next listen has begun.
