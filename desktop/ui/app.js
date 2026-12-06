@@ -125,7 +125,11 @@ function renderBrain() {
   if (!b) { st.textContent = 'Looking…'; get.hidden = true; return; }
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const lines = [];
-  if (info.active) lines.push(`<span class="ok">In use: ${esc(info.active)}.</span>`);
+  // What is in use is what the cards come from. The note is why it is not the built-in brain
+  // that was asked for (it did not load, or is not downloaded), with Ollama standing in.
+  const note = info.note && info.downloading == null ? esc(info.note[0].toUpperCase() + info.note.slice(1)) : '';
+  if (info.active) lines.push(`<span class="ok">In use: ${esc(info.active)}.</span>${note ? ` <span class="bad">${note}</span>, so Ollama is standing in.` : ''}`);
+  else if (note) lines.push(`<span class="bad">No brain: ${esc(info.note)}.</span> Until there is one, cards come only from the calculator and spoken cues.`);
   else if (info.downloading == null) lines.push('<span class="bad">No brain yet.</span> Until there is one, cards come only from the calculator and spoken cues.');
   lines.push(b.running ? (b.models.length ? 'Ollama is running.' : 'Ollama is running but has no model (in a terminal: <kbd>ollama pull qwen2.5:7b</kbd>).') : 'Ollama is not running.');
   if (info.builtin) {

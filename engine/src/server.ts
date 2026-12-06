@@ -147,7 +147,7 @@ export async function serve(o: ServeOptions): Promise<Served> {
       docsDir: settings.docsDir ?? '',
       docsInfo,
       brain: settings.brain ?? 'auto',
-      brainInfo: { builtin: !!o.localBrainDir, downloaded: o.localBrainDir ? (downloadedModel(o.localBrainDir)?.name ?? null) : null, downloading: brainDownload, active: brainName },
+      brainInfo: { builtin: !!o.localBrainDir, downloaded: o.localBrainDir ? (downloadedModel(o.localBrainDir)?.name ?? null) : null, downloading: brainDownload, active: brainName, note: brainNote },
       frontier: settings.frontier ? { ...settings.frontier, key: settings.frontier.key ? KEY_MASK : '' } : null,
     },
   });
@@ -169,6 +169,8 @@ export async function serve(o: ServeOptions): Promise<Served> {
   /** the built-in brain, once loaded and chosen; undefined means Ollama */
   let activeChat: Chat | undefined;
   let brainName = '';
+  /** why the brain in use is not the built-in one that was asked for; '' when it is as asked */
+  let brainNote = '';
   /** 0..1 while the built-in brain's model is downloading */
   let brainDownload: number | null = null;
   function applySettings(): void {
@@ -182,50 +184,66 @@ export async function serve(o: ServeOptions): Promise<Served> {
   const ticker = setInterval(() => engine.tick(clock()), 1000);
   ticker.unref();
 
-  /** Is there a brain? Says so on the status line instead of failing quietly every 15 seconds. */
+  /** Which brain is in use. Says so on the status line and in settings, instead of failing
+   *  quietly every 15 seconds; what settings show is always the brain the cards come from. */
   async function checkBrain(): Promise<void> {
     const a = engine.anticipator.opts;
     const pref = settings.brain ?? 'auto';
     const dir = o.localBrainDir;
-    const was = brainName;
-    try {
-      if (pref !== 'builtin' || !dir) {
-        const models = await ollamaModels(a.host);
-        if (models?.length) {
-          activeChat = undefined;
-          a.chat = undefined;
-          if (!(models.includes(a.model) || models.includes(`${a.model}:latest`))) {
-            const pick = ['qwen2.5:7b', 'qwen2.5:3b'].find((m) => models.includes(m)) ?? models[0];
-            engine.status(`brain: ${pick} (${a.model} is not pulled)`);
-            a.model = pick;
-          }
-          brainName = `${a.model} (Ollama)`;
-          return;
-        }
-        if (pref === 'ollama' || !dir) {
-          brainName = '';
-          onEvent({ type: 'error', now: engine.now, text: models ? `no brain: Ollama has no model yet (run: ollama pull ${a.model})` : 'no brain: Ollama is not running on this machine (ollama.com). The calculator and spoken cues still work.' });
-          return;
-        }
+    const was = `${brainName}|${brainNote}`;
+    const useOllama = (models: string[]) => {
+      activeChat = undefined;
+      a.chat = undefined;
+      if (!(models.includes(a.model) || models.includes(`${a.model}:latest`))) {
+        const pick = ['qwen2.5:7b', 'qwen2.5:3b'].find((m) => models.includes(m)) ?? models[0];
+        engine.status(`brain: ${pick} (${a.model} is not pulled)`);
+        a.model = pick;
       }
-      if (!downloadedModel(dir)) {
+      brainName = `${a.model} (Ollama)`;
+    };
+    try {
+      const models = await ollamaModels(a.host);
+      if (!dir || pref === 'ollama' || (pref === 'auto' && models?.length)) {
+        brainNote = '';
+        if (models?.length) return useOllama(models);
         brainName = '';
-        activeChat = undefined;
-        if (brainDownload === null) onEvent({ type: 'error', now: engine.now, text: 'no brain yet: open settings (⚙) and get the built-in brain, or start Ollama. The calculator and spoken cues still work.' });
+        onEvent({ type: 'error', now: engine.now, text: models ? `no brain: Ollama has no model yet (run: ollama pull ${a.model})` : 'no brain: Ollama is not running on this machine (ollama.com). The calculator and spoken cues still work.' });
         return;
       }
-      if (!activeChat) engine.status('loading the built-in brain…');
-      const b = await loadLocalBrain(dir);
-      activeChat = b.chat;
-      applySettings();
-      if (brainName !== `${b.name} on ${b.gpu}`) engine.status(`brain: ${b.name} on ${b.gpu}`);
-      brainName = `${b.name} on ${b.gpu}`;
-    } catch (e) {
-      brainName = '';
+      // The built-in brain is wanted. When it cannot be used, Ollama stands in if it is there,
+      // and the note says why.
+      let why: string;
+      const downloaded = !!downloadedModel(dir);
+      if (!downloaded) {
+        why = brainDownload === null ? 'the built-in brain is not downloaded yet' : 'the built-in brain is still downloading';
+      } else {
+        try {
+          if (!activeChat) engine.status('loading the built-in brain…');
+          const b = await loadLocalBrain(dir);
+          activeChat = b.chat;
+          applySettings();
+          if (brainName !== `${b.name} on ${b.gpu}`) engine.status(`brain: ${b.name} on ${b.gpu}`);
+          brainName = `${b.name} on ${b.gpu}`;
+          brainNote = '';
+          return;
+        } catch (e) {
+          why = `the built-in brain did not load (${e instanceof Error ? e.message : String(e)})`;
+        }
+      }
       activeChat = undefined;
-      onEvent({ type: 'error', now: engine.now, text: `the built-in brain did not load: ${e instanceof Error ? e.message : String(e)}` });
+      a.chat = undefined;
+      if (models?.length) {
+        useOllama(models);
+        if (brainNote !== why) engine.status(`brain: ${brainName}; ${why}`);
+        brainNote = why;
+        return;
+      }
+      brainName = '';
+      brainNote = downloaded ? why : '';
+      if (downloaded) onEvent({ type: 'error', now: engine.now, text: `no brain: ${why}. The calculator and spoken cues still work.` });
+      else if (brainDownload === null) onEvent({ type: 'error', now: engine.now, text: 'no brain yet: open settings (⚙) and get the built-in brain, or start Ollama. The calculator and spoken cues still work.' });
     } finally {
-      if (brainName !== was) broadcast(settingsEvent());
+      if (`${brainName}|${brainNote}` !== was) broadcast(settingsEvent());
     }
   }
 
