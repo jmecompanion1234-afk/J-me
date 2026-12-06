@@ -159,6 +159,14 @@ cards, strips, 📄 docs and 🌐 web pills as the extension's panel.
    page, and "Read this folder again" picks up changes; a scanned PDF has no text to read),
    the AI a card hands off to, the optional API key for **Answer here**, and where links open.
 
+**The demo.** "▶ Play the demo" (on the line under the switch the first time, on the welcome
+screen, and under ⚙) plays a 90-second recorded conversation out loud and through J-me exactly
+as a video or a call would be heard. Nothing on J-me's side is staged: the cards are what it
+makes of the recording, and a line at the top says what each kind of card is as it appears
+(the ear, the brain, "let's ask Perplexity…", "pull up a picture of…", the calculator, a film
+or a song that was named, "pull up a video of…"). The script is `samples/tour.txt`;
+`node tools/desktop_test.mjs --demo` plays it muted and checks the captions.
+
 The first time it runs with something missing, J-me opens on a **welcome screen**: the ear
 (the speech models, which download by themselves), the brain (one button to get the built-in
 one, with its size for this computer and a progress bar), and how to listen. It can be closed

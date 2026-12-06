@@ -12,7 +12,7 @@ try { const s = localStorage.getItem('jme:source'); if (s && [...sourceEl.option
 sourceEl.onchange = () => { try { localStorage.setItem('jme:source', sourceEl.value); } catch {} };
 
 // ---- listening ----
-let audioCtx = null, streams = [], busy = false;
+let audioCtx = null, streams = [], busy = false, demoEl = null;
 
 async function systemAudio() {
   // In the app this is the computer's own sound, no dialog; in a browser the share dialog asks
@@ -32,14 +32,13 @@ const micAudio = (withSystem) => navigator.mediaDevices.getUserMedia({
   video: false,
 });
 
-async function start() {
-  const kind = sourceEl.value;
+async function start(kind = sourceEl.value) {
   try {
-    if (kind !== 'mic') streams.push(await systemAudio());
-    if (kind !== 'system') streams.push(await micAudio(kind === 'both'));
+    if (kind === 'system' || kind === 'both') streams.push(await systemAudio());
+    if (kind === 'mic' || kind === 'both') streams.push(await micAudio(kind === 'both'));
     note('');
     // Anything that is a conversation I am part of decays like a room; a video like media.
-    jme.send({ type: 'start', mode: kind === 'system' ? 'media' : 'room' });
+    jme.send({ type: 'start', mode: kind === 'system' || kind === 'demo' ? 'media' : 'room', ...(kind === 'demo' ? { context: 'A demo: two podcast hosts talking about the Antikythera mechanism.' } : {}) });
     audioCtx = new AudioContext({ sampleRate: 16000 });
     await audioCtx.audioWorklet.addModule('worklet.js');
     const node = new AudioWorkletNode(audioCtx, 'pcm-forwarder');
@@ -57,6 +56,15 @@ async function start() {
       // The source went away (the device was unplugged, the share was stopped): switch off.
       s.getAudioTracks()[0].onended = () => { if (listenEl.checked) { listenEl.checked = false; stop(); note('the sound source stopped'); } };
     }
+    if (kind === 'demo') {
+      // The recording goes to the ear and to the speakers, so what J-me hears is heard too.
+      demoEl = new Audio('demo.ogg');
+      const src = audioCtx.createMediaElementSource(demoEl);
+      src.connect(node);
+      src.connect(audioCtx.destination);
+      demoEl.onended = () => demoOver();
+      await demoEl.play();
+    }
     // keep the graph running without playing anything back
     const sink = audioCtx.createGain();
     sink.gain.value = 0;
@@ -69,13 +77,16 @@ async function start() {
     for (const s of streams) s.getTracks().forEach((t) => t.stop());
     streams = [];
     const denied = e && (e.name === 'NotAllowedError' || e.name === 'SecurityError');
-    note(denied ? (kind === 'system' ? 'nothing was shared' : 'the microphone is not allowed (check the system privacy settings)') : 'could not listen: ' + (e && e.message ? e.message : e));
+    if (kind === 'demo') { demoEl = null; audioCtx?.close(); audioCtx = null; }
+    note(kind === 'demo' ? 'the demo could not play: ' + (e && e.message ? e.message : e) : denied ? (kind === 'system' ? 'nothing was shared' : 'the microphone is not allowed (check the system privacy settings)') : 'could not listen: ' + (e && e.message ? e.message : e));
     return false;
   }
 }
 
 function stop() {
   jme.send({ type: 'stop' });
+  if (demoEl) { demoEl.onended = null; demoEl.pause(); demoEl = null; }
+  endDemo();
   for (const s of streams) s.getTracks().forEach((t) => t.stop());
   streams = [];
   audioCtx?.close();
@@ -284,3 +295,96 @@ if (desk && desk.reader) {
   $('rout').onclick = () => desk.reader.external();
   $('rclose').onclick = () => desk.reader.close();
 }
+
+// ---- the demo: a recorded conversation through the real ear, brain and queue ----
+// Nothing on J-me's side is staged: the recording plays out loud and into the ear, and the
+// cards are whatever J-me makes of it. A line says what just happened, each kind once, set off
+// by the card itself, so it is in step with the screen however fast the brain is.
+const hintEl = $('demohint'), barEl = $('demobar'), capEl = $('democap');
+let demoOn = false, capQueue = [], capTimer = null, capSeen = new Set(), demoTail = null;
+const CAPTIONS = {
+  intro: 'A recorded conversation is playing. J-me is listening to it the way it listens to a video or a call; the cards are whatever it makes of it.',
+  nobrain: 'There is no brain yet (see ⚙), so only the spoken requests and the calculator will make cards in this demo.',
+  ear: 'The ear: speech becomes text on this computer. The last words run along the bottom.',
+  brain: 'The brain read the talk and put this card up on its own. Tap a card for its links, ☆ keeps it, and cards fade as the talk moves on.',
+  ask: '"Let\u2019s ask Perplexity…": said out loud, a question becomes a card with a button that hands it to that AI.',
+  images: '"Pull up a picture of…": the pictures run along the top.',
+  math: 'The calculator: 35% + 50% + 30% cannot be parts of one whole. Caught at once, without any AI.',
+  movie: 'A film was named: its card has the poster, the director, and where to watch it.',
+  song: 'A song was named: its card has the artist, a sample to play, and Spotify.',
+  show: 'A series was named: its card has the cast and where to watch it.',
+  videos: '"Pull up a video of…": the videos run in the second strip. Click one and it plays here.',
+  outro: 'That is the demo. Flip the switch at the top to listen to your own video or call. Your documents, the brain and the AI you hand off to are under ⚙.',
+};
+function nextCaption() {
+  capTimer = null;
+  const key = capQueue.shift();
+  if (!key) return;
+  capEl.textContent = CAPTIONS[key];
+  capEl.dataset.key = key;
+  capEl.classList.remove('new'); void capEl.offsetWidth; capEl.classList.add('new');
+  capTimer = setTimeout(nextCaption, 6500);
+}
+function caption(key) {
+  if (!demoOn || capSeen.has(key)) return;
+  capSeen.add(key);
+  capQueue.push(key);
+  if (!capTimer) nextCaption();
+}
+function endDemo() {
+  if (!demoOn) return;
+  demoOn = false;
+  clearTimeout(demoTail);
+  // the last line stays up until it is dismissed
+  capQueue = capSeen.has('outro') ? [] : ['outro'];
+  clearTimeout(capTimer); capTimer = null;
+  if (capQueue.length) nextCaption();
+  clearTimeout(capTimer); capTimer = null;
+  $('demostop').textContent = 'Close';
+}
+/** The recording ended: the last cards are still arriving, then the switch goes off. */
+function demoOver() {
+  demoTail = setTimeout(() => { if (demoOn && listenEl.checked) { listenEl.checked = false; stop(); } }, 20000);
+}
+async function playDemo() {
+  if (busy) return;
+  if (jme.settings.ear && jme.settings.ear !== 'ready') { note('the speech models are still downloading: the demo can play as soon as they are here'); return; }
+  busy = true;
+  try {
+    if (listenEl.checked) stop();
+    setEl.hidden = true;
+    hintEl.classList.remove('on');
+    try { localStorage.setItem('jme:demo', '1'); } catch {}
+    capSeen = new Set(); capQueue = []; clearTimeout(capTimer); capTimer = null;
+    demoOn = true;
+    barEl.classList.add('on');
+    $('demostop').textContent = 'End demo';
+    listenEl.checked = true;
+    if (!(await start('demo'))) { listenEl.checked = false; demoOn = false; barEl.classList.remove('on'); return; }
+    caption('intro');
+    if (!(jme.settings.brainInfo && jme.settings.brainInfo.active)) caption('nobrain');
+  } finally { busy = false; }
+}
+window.jmeDemo = playDemo;
+$('demostop').onclick = () => { if (demoOn && listenEl.checked) { listenEl.checked = false; stop(); } else barEl.classList.remove('on'); };
+$('demoplay').onclick = playDemo;
+$('setdemo').onclick = playDemo;
+$('w-demo').onclick = () => { $('w-done').click(); playDemo(); };
+$('demohide').onclick = () => { hintEl.classList.remove('on'); try { localStorage.setItem('jme:demo', '1'); } catch {} };
+try { if (!localStorage.getItem('jme:demo')) hintEl.classList.add('on'); } catch {}
+listenEl.addEventListener('change', () => hintEl.classList.remove('on'));
+jme.on((ev) => {
+  if (!demoOn) return;
+  if (ev.type === 'segment') caption('ear');
+  else if (ev.type === 'item' && ev.item) {
+    const it = ev.item, asked = /^asked out loud/.test(it.why || '');
+    if (ev.change === 'born') {
+      if (it.kind === 'math') caption('math');
+      else if (asked && it.wants === 'images') caption('images');
+      else if (asked && it.wants === 'videos') caption('videos');
+      else if (asked && it.kind === 'prompt') caption('ask');
+      else if (!asked && (it.kind === 'search' || it.kind === 'lookup')) caption('brain');
+    }
+    if (it.info) caption(it.info.medium === 'movie' ? 'movie' : it.info.medium === 'show' ? 'show' : 'song');
+  }
+});

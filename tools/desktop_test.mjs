@@ -4,6 +4,7 @@
 //   node tools/desktop_test.mjs sessions/cues.wav [--seconds 90] [--docs samples/docs] [--shots DIR] [--system]
 //       [--brain builtin|ollama|auto] [--brain-dir DIR]   which brain; builtin downloads the model
 //                                            into DIR first when it is not there (GBs, once)
+//   node tools/desktop_test.mjs --demo [--seconds 120]   play the built-in demo (muted) and check its captions
 //       [--no-ollama]                        as on a machine without Ollama (the first-run screen shows)
 //       [--reader URL]                       open URL in the reader beside the cards and check the window
 //       [--exe dist/win-unpacked/J-me.exe]   the built app instead of the J-me folder; with a
@@ -21,7 +22,8 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const argv = process.argv.slice(2);
 const opt = (name, dflt) => { const i = argv.indexOf(`--${name}`); return i >= 0 ? argv[i + 1] : dflt; };
 const wav = argv[0] && !argv[0].startsWith('--') ? path.resolve(argv[0]) : null;
-if (!wav) { console.error('usage: node tools/desktop_test.mjs FILE.wav [--seconds N] [--docs DIR] [--shots DIR] [--system]'); process.exit(2); }
+const demoRun = argv.includes('--demo');
+if (!wav && !demoRun) { console.error('usage: node tools/desktop_test.mjs FILE.wav [--seconds N] [--docs DIR] [--shots DIR] [--system]'); process.exit(2); }
 const seconds = Number(opt('seconds', 90));
 const shots = opt('shots', null) ? path.resolve(opt('shots')) : null;
 const docs = opt('docs', null) ? path.resolve(opt('docs')) : null;
@@ -32,7 +34,7 @@ const exe = opt('exe', null) ? path.resolve(opt('exe')) : null;
 const app = await electron.launch({
   cwd: ROOT,
   ...(exe ? { executablePath: exe } : {}),
-  args: [...(exe ? [] : ['desktop/main.mjs']), '--use-fake-device-for-media-stream', `--use-file-for-fake-audio-capture=${wav}%noloop`],
+  args: [...(exe ? [] : ['desktop/main.mjs']), ...(wav ? ['--use-fake-device-for-media-stream', `--use-file-for-fake-audio-capture=${wav}%noloop`] : ['--mute-audio'])],
   env: { ...process.env, JME_DATA: data, JME_PORT: opt('port', '8797'), ...(opt('brain-dir', null) ? { JME_BRAIN: path.resolve(opt('brain-dir')) } : {}), ...(argv.includes('--no-ollama') ? { JME_OLLAMA: 'http://127.0.0.1:9' } : {}) },
 });
 app.process().stdout?.on('data', (d) => process.stdout.write(String(d).replace(/^/gm, '  engine| ')));
@@ -105,8 +107,16 @@ try {
     if (brain === 'builtin') await page.waitForFunction(() => window.jme.settings.brainInfo.active || /did not|no brain/.test(document.querySelector('#jme-overlay').shadowRoot.querySelector('.st').textContent), null, { timeout: 5 * 60000, polling: 1000 });
     console.log('brain:', JSON.stringify(await page.evaluate(() => window.jme.settings.brainInfo)));
   }
-  await page.selectOption('#source', 'mic');
-  await page.click('.sw');
+  // --demo: the built-in demo plays its own recording; the captions it shows are listed.
+  const captions = [];
+  if (demoRun) {
+    await page.exposeFunction('jmeTestCaption', (k) => { if (k && !captions.includes(k)) { captions.push(k); console.log('  caption: ' + k); } });
+    await page.evaluate(() => new MutationObserver(() => window.jmeTestCaption(document.getElementById('democap').dataset.key)).observe(document.getElementById('democap'), { childList: true, attributes: true, characterData: true }));
+    await page.click('#demoplay');
+  } else {
+    await page.selectOption('#source', 'mic');
+    await page.click('.sw');
+  }
   let peak = 0;
   const t0 = Date.now();
   let last = '';
@@ -129,7 +139,13 @@ try {
   await page.evaluate(() => { const r = document.querySelector('#jme-overlay').shadowRoot; const c = [...r.querySelectorAll('.card')].find((x) => x.querySelector('.dot')); if (c) c.querySelector('.t span').click(); });
   await page.waitForTimeout(500);
   await shot('3-card-open');
-  await page.click('.sw');
+  if (demoRun) {
+    const want = ['intro', 'ear', 'ask', 'images', 'math', 'videos'];
+    const missing = want.filter((k) => !captions.includes(k));
+    if (missing.length) fail('the demo never explained: ' + missing.join(', '));
+    console.log('demo captions:', captions.join(', '), '| bar:', await page.textContent('#democap'));
+  }
+  if (await page.isChecked('#listen')) await page.click('.sw');
   await page.click('#gear');
   await page.waitForFunction(() => !/^Looking/.test(document.getElementById('brainstate').textContent));
   console.log('brain at the end:', JSON.stringify(await page.evaluate(() => window.jme.settings.brainInfo)));

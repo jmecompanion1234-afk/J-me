@@ -27,8 +27,11 @@ export class Queue {
     for (const l of this.listeners) l(ev);
   }
 
-  /** Add anticipator output anchored at the transcript moment that produced it. */
-  admit(cands: Candidate[], anchor: TranscriptSegment[], now: number): QueueItem[] {
+  /** Add anticipator output anchored at the transcript moment that produced it.
+   *  `asked`: someone asked for exactly this out loud or typed it. It gets its own card even when
+   *  a card on the same subject is there ("pull up a picture of X" beside a search for X); only
+   *  the same request twice is one card. */
+  admit(cands: Candidate[], anchor: TranscriptSegment[], now: number, asked = false): QueueItem[] {
     const anchorText = anchor.map((s) => s.text).join(' ');
     const anchorTerms = uniqueTerms(anchorText);
     const t0 = anchor.length ? anchor[0].t0 : now;
@@ -37,8 +40,8 @@ export class Queue {
     for (const c of cands) {
       const norm = normalizeQuery(c.text);
       if (norm.length < 3) continue;
-      const id = hashId(`${c.kind}:${norm}`);
-      const existing = this.live.get(id) ?? this.nearDuplicate(norm);
+      const id = hashId(asked ? `asked:${c.kind}:${c.wants ?? c.service ?? ''}:${norm}` : `${c.kind}:${norm}`);
+      const existing = this.live.get(id) ?? (asked ? undefined : this.nearDuplicate(norm));
       if (existing) {
         // Two near-duplicates in the same call are one item, not a recurrence.
         if (born.includes(existing)) continue;

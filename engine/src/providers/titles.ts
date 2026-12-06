@@ -136,7 +136,8 @@ async function movie(text: string, timeoutMs: number): Promise<TitleInfo | null>
   const bare = yearSaid ? title.slice(0, y!.index).trim() || title : title;
   // The page is usually where the title says ("Arrival (film)", "Dune (2021 film)", "Inception"):
   // those are tried first, and the search only when none of them is a film.
-  const guesses = [...(yearSaid ? [`${bare} (${yearSaid} film)`] : []), `${bare} (film)`, bare];
+  // (the plain title first: most films live there, and a page that exists is the cheapest to ask for)
+  const guesses = [...(yearSaid ? [`${bare} (${yearSaid} film)`] : []), bare, `${bare} (film)`];
   const tried = new Set<string>();
   const pages = async function* (): AsyncGenerator<string> {
     for (const g of guesses) yield g;
@@ -145,8 +146,8 @@ async function movie(text: string, timeoutMs: number): Promise<TitleInfo | null>
     for (const hit of found?.query?.search ?? []) if (alike(bare, hit.title) >= 0.75) yield hit.title;
   };
   for await (const pageTitle of pages()) {
-    if (tried.has(pageTitle.toLowerCase())) continue;
-    tried.add(pageTitle.toLowerCase());
+    if (tried.has(pageTitle)) continue;
+    tried.add(pageTitle);
     const hit = { title: pageTitle };
     const s = await getJson<WikiSummary>(`https://en.wikipedia.org/api/rest_v1/page/summary/${q(hit.title.replace(/ /g, '_'))}`, timeoutMs).catch(() => null);
     // Wikipedia's one-line description says what it is: "2010 film by Christopher Nolan".

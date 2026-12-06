@@ -202,7 +202,7 @@ export class Engine {
       : cue.kind === 'images' ? `asked out loud for a picture ("${cue.phrase}")`
       : cue.kind === 'videos' ? `asked out loud for a video ("${cue.phrase}")`
       : `asked out loud ("${cue.phrase}")`;
-    const [item] = this.queue.admit([{ kind, text: named ? named[2] : cue.text, why, confidence: 1, ...(cue.service ? { service: cue.service } : {}), ...(cue.kind === 'images' || cue.kind === 'videos' ? { wants: cue.kind } : {}) }], [seg], this.now);
+    const [item] = this.queue.admit([{ kind, text: named ? named[2] : cue.text, why, confidence: 1, ...(cue.service ? { service: cue.service } : {}), ...(cue.kind === 'images' || cue.kind === 'videos' ? { wants: cue.kind } : {}) }], [seg], this.now, true);
     if (item) {
       this.queue.pin(item.id, this.now);
       this.stage(item);
@@ -353,7 +353,7 @@ export class Engine {
 
   /** A typed or spoken question from the operator: jumps the queue, pinned. */
   ask(text: string, by = 'the operator'): QueueItem | undefined {
-    const [item] = this.queue.admit([{ kind: 'prompt', text, why: `asked by ${by}`, confidence: 1 }], this.transcript.window(this.now, 20), this.now);
+    const [item] = this.queue.admit([{ kind: 'prompt', text, why: `asked by ${by}`, confidence: 1 }], this.transcript.window(this.now, 20), this.now, true);
     if (item) {
       this.queue.pin(item.id, this.now);
       this.stage(item);
