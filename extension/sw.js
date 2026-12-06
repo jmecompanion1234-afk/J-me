@@ -235,7 +235,7 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   } else if (msg.type === 'state') {
     reply({ source });
   } else if (msg.type === 'open' && typeof msg.url === 'string' && /^https:\/\//.test(msg.url)) {
-    openBeside(msg.url, msg.kind === 'ai' ? 'ai' : 'reader', msg.screen, sender).then(() => reply({ ok: true }), (e) => reply({ ok: false, error: String(e && e.message) }));
+    openBeside(msg.url, msg.kind === 'ai' || msg.kind === 'own' ? 'ai' : 'reader', msg.screen, sender).then(() => reply({ ok: true }), (e) => reply({ ok: false, error: String(e && e.message) }));
     return true;
   } else if (msg.type === 'mic') {
     (async () => {

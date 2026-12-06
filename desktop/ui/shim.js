@@ -64,7 +64,7 @@
           send(msg);
         } else if (m && m.target === 'sw' && m.type === 'open' && /^https?:\/\//.test(m.url)) {
           // In the app the shell decides: the reader beside the cards, or the person's browser.
-          if (window.jmeDesktop && window.jmeDesktop.openLink) window.jmeDesktop.openLink(m.url, m.kind === 'ai' ? 'ai' : 'reader');
+          if (window.jmeDesktop && window.jmeDesktop.openLink) window.jmeDesktop.openLink(m.url, m.kind);
           else window.open(m.url, '_blank', 'noopener');
         }
         return Promise.resolve({ ok: true });

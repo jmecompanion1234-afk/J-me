@@ -16,7 +16,7 @@ contextBridge.exposeInMainWorld('jmeDesktop', {
   /** Where a card's links open: 'inside' (the reader beside the cards) or 'browser'. */
   setLinks: (where) => ipcRenderer.invoke('jme:set-links', where),
   /** Open a link. kind 'ai' (a hand-off to the person's own AI) always goes to their browser. */
-  openLink: (url, kind) => ipcRenderer.send('jme:open-link', String(url), kind === 'ai' ? 'ai' : 'reader'),
+  openLink: (url, kind) => ipcRenderer.send('jme:open-link', String(url), kind === 'ai' || kind === 'own' ? kind : 'reader'),
   /** Open (or close) a page beside the cards that is not a card's link. */
   openPage: () => ipcRenderer.send('jme:open-page'),
   /** The reader: the web page shown beside the cards. */

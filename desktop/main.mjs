@@ -209,10 +209,13 @@ function toUrl(text) {
   return 'https://duckduckgo.com/?q=' + encodeURIComponent(t);
 }
 
-/** A link from a card. A hand-off to the person's AI goes to their browser, where they are signed in. */
+/** A link from a card. It opens beside the cards, and so does a hand-off to the person's AI
+ *  (they sign in there once, and it is kept): the window stays on top, so a browser behind it
+ *  would not be seen. A link marked as their own (a song on Spotify, which their browser hands
+ *  to the app) goes to their browser, and so does everything when they prefer that. */
 function openLink(url, kind) {
   if (!web(url) || ours(url)) return;
-  if (kind === 'ai' || state.links === 'browser') void shell.openExternal(url);
+  if (kind === 'own' || state.links === 'browser') void shell.openExternal(url);
   else openReader(url);
 }
 
