@@ -24,6 +24,9 @@ Two permissions, both kept once given:
   the Mac offers the choice: J-me never needs the screen), then quit and open J-me again. Until
   then the switch says so and turns itself off. Needs macOS 14.2 or later.
 
+The hotkeys are Cmd+Shift+J (show or hide) and Cmd+Shift+L (listen). On a PC keyboard plugged
+into a Mac, Cmd is the Windows key, not Ctrl.
+
 Open J-me from Applications (or Spotlight), not from a terminal: permissions belong to the
 application that asked, and a terminal would be the one asking.
 
@@ -69,7 +72,11 @@ application that asked, and a terminal would be the one asking.
   transcribed).
 - The menu-bar icon is a template image (`desktop/resources/trayTemplate.png` and `@2x`), tinted by
   the system.
-- Staying on top also sets the window visible on every space, fullscreen ones included, keeping the
-  Dock icon (`skipTransformProcessType`).
+- The window is a panel (`type: 'panel'`, the kind Spotlight is): the only kind a Mac draws over
+  another app's fullscreen video while the app keeps its Dock icon. Staying on top also sets it
+  visible on every space. A panel does not activate the app when clicked (`win.isFocused()` reads
+  false) though it takes typing: if an input ever refuses keys on a Mac, look here.
+- The grant J-me holds for the computer's sound is "System Audio Recording Only"; it never has, or
+  needs, the Screen Recording one.
 - The harness turns off Chromium's audio-service sandbox on a Mac when it feeds a file as the
   microphone; the sandbox cannot read the file otherwise.

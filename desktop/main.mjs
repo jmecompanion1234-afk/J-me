@@ -405,6 +405,10 @@ async function main() {
     autoHideMenuBar: true,
     show: false,
     webPreferences: { preload: path.join(HERE, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true },
+    // On a Mac only a panel (NSWindowStyleMaskNonactivatingPanel, the kind Spotlight is) is drawn
+    // over another app's fullscreen video; an ordinary window is hidden under it however it is
+    // levelled, unless the app gives up its Dock icon. A panel keeps the icon and takes typing.
+    ...(MAC ? { type: 'panel' } : {}),
   });
   win.setMenuBarVisibility(false);
   if (state.onTop) win.setAlwaysOnTop(true, 'screen-saver');
