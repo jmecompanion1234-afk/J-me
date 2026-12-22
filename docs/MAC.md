@@ -19,10 +19,12 @@ After that it opens like any app. The first run downloads the speech models, abo
 Two permissions, both kept once given:
 
 - **The microphone.** macOS asks the first time you switch the microphone on. Allow.
-- **This computer's sound.** macOS does not ask by itself. Switch J-me on under System Settings,
-  Privacy & Security, **Screen & System Audio Recording** (choose "System Audio Recording Only" if
-  the Mac offers the choice: J-me never needs the screen), then quit and open J-me again. Until
-  then the switch says so and turns itself off. Needs macOS 14.2 or later.
+- **This computer's sound.** Needs macOS 14.2 or later. The first time, macOS either asks once
+  or allows it quietly; on the Mac this was written from, it allowed it quietly and listed J-me
+  under "System Audio Recording Only" by itself. If instead J-me's switch turns itself off with a
+  note about Settings, open System Settings, Privacy & Security, **Screen & System Audio
+  Recording**, switch J-me on under "System Audio Recording Only" (J-me never needs the screen),
+  then quit and open J-me again.
 
 The hotkeys are Cmd+Shift+J (show or hide) and Cmd+Shift+L (listen). On a PC keyboard plugged
 into a Mac, Cmd is the Windows key, not Ctrl.

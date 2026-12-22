@@ -63,7 +63,7 @@ missing.
 
 1. Pick what to listen to:
    - **This computer's sound**: whatever any app is playing (a video player, Zoom, Teams, a
-     browser). No share dialog. Windows, and a Mac after one switch in its settings
+     browser). No share dialog. Windows, and a Mac with macOS 14.2 or later
      ([MAC.md](MAC.md)).
    - **The microphone**: the room, or a call heard through the speakers.
    - **Both**: a call where your side should be heard too.
@@ -284,8 +284,8 @@ page that viewers open next to the episode and that follows the player. The comm
 - **The status line says the brain is missing.** Ollama is not running and the
   built-in brain has not been downloaded. Open ⚙ and press **Get the built-in brain**.
 - **The green bar does not move.** J-me is listening to the wrong thing. Stop, pick the other
-  source, and start again. On a Mac, "This computer's sound" needs the switch described in
-  [MAC.md](MAC.md).
+  source, and start again. On a Mac, if "This computer's sound" gives nothing, see the
+  permission described in [MAC.md](MAC.md).
 - **The app is an old version.** It does not update itself. Download the newest installer and
   run it over the old one.
 
