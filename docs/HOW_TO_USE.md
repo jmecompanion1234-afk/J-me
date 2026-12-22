@@ -243,7 +243,8 @@ of GPU memory, else 1.9 GB) and runs it itself, no other program needed. "Which 
 settings forces one or the other. Do not keep both loaded on a small GPU: two 7B models do
 not fit in 8 GB, and the second one crawls. Until there is a brain the calculator and the
 spoken cues still make cards, and the status line says the brain is missing. Capturing the
-computer's sound is Windows-only so far; on macOS and Linux use the microphone.
+computer's sound works on Windows and on a Mac (macOS 14.2 or later, after one switch in the
+Mac's settings: see [MAC.md](MAC.md)); on Linux use the microphone.
 
 `node tools/desktop_test.mjs sessions/cues.wav --docs samples/docs --shots DIR` launches the
 app with a speech file standing in for the microphone and checks that cards appear.

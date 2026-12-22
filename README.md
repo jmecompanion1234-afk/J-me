@@ -112,8 +112,8 @@ Then:
   ahead, kept in the documents folder so each project has its own, and put up as cards when picked or when the talk comes to them. For a live room (a Space on X, a stream with a chat),
   🌐 opens the page beside the cards and 💬 turns the song requests in its comments into
   cards. **▶ Play the demo** runs a
-  recorded conversation through J-me and explains each kind of card as it appears. Capturing the computer's sound works on Windows so far; the
-  microphone works everywhere.
+  recorded conversation through J-me and explains each kind of card as it appears. Capturing the computer's sound works on Windows and on a Mac
+  (macOS 14.2 or later, built there: see [docs/MAC.md](docs/MAC.md)); the microphone works everywhere.
 - **Windows, in a browser tab:** double-click `J-me.cmd` (`J-me-shared.cmd` also lets a phone on the same Wi-Fi open the page).
 - **macOS / Linux:** `./jme.sh` (`./jme.sh --shared` for the phone).
 
