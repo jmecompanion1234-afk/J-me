@@ -39,7 +39,9 @@ const exe = opt('exe', null) ? path.resolve(opt('exe')) : null;
 const app = await electron.launch({
   cwd: ROOT,
   ...(exe ? { executablePath: exe } : {}),
-  args: [...(exe ? [] : ['desktop/main.mjs']), ...(wav ? ['--use-fake-device-for-media-stream', `--use-file-for-fake-audio-capture=${wav}%noloop`] : ['--mute-audio'])],
+  // (a Mac's sandboxed audio service cannot read the file: "Failed to read ... as input to the
+  // fake device", so for the test alone that one sandbox is off there)
+  args: [...(exe ? [] : ['desktop/main.mjs']), ...(wav ? ['--use-fake-device-for-media-stream', `--use-file-for-fake-audio-capture=${wav}%noloop`, ...(process.platform === 'darwin' ? ['--disable-features=AudioServiceSandbox'] : [])] : ['--mute-audio'])],
   env: { ...process.env, JME_DATA: data, JME_PORT: opt('port', '8797'), ...(opt('brain-dir', null) ? { JME_BRAIN: path.resolve(opt('brain-dir')) } : {}), ...(argv.includes('--no-ollama') ? { JME_OLLAMA: 'http://127.0.0.1:9' } : {}) },
 });
 app.process().stdout?.on('data', (d) => process.stdout.write(String(d).replace(/^/gm, '  engine| ')));

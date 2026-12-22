@@ -13,6 +13,9 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 // from the J-me folder the engine's TypeScript runs as it is.
 const ROOT = app.isPackaged ? app.getAppPath() : path.resolve(HERE, '..');
 const ICON = path.join(ROOT, 'extension', 'icons', '128.png');
+// The menu-bar icon on a Mac: the chevron alone, black on nothing, as a template image, which
+// the system draws light or dark to suit the menu bar (and the @2x file beside it for Retina).
+const TRAY_TEMPLATE = path.join(ROOT, 'desktop', 'resources', 'trayTemplate.png');
 const HOTKEYS = { show: 'CommandOrControl+Shift+J', listen: 'CommandOrControl+Shift+L' };
 const MAC = process.platform === 'darwin';
 
@@ -70,6 +73,10 @@ function setOnTop(on) {
   state.onTop = !!on;
   // 'screen-saver' keeps it above a fullscreen video as well.
   win?.setAlwaysOnTop(state.onTop, 'screen-saver');
+  // On a Mac a fullscreen video is a space of its own, and a window is seen there only if it may
+  // show on every space (without turning the app into a menu-bar-only one, which would lose the
+  // Dock icon: skipTransformProcessType).
+  if (MAC) win?.setVisibleOnAllWorkspaces(state.onTop, { visibleOnFullScreen: true, skipTransformProcessType: true });
   saveState();
   buildTray();
 }
@@ -361,9 +368,20 @@ async function main() {
   // the microphone works everywhere.
   ses.setDisplayMediaRequestHandler((request, callback) => {
     if (!ours(request.securityOrigin) || (process.platform !== 'win32' && !MAC)) { callback({}); return; }
+    // (with video asked for and none given, the callback itself throws; the page is told no either way)
+    const give = (streams) => { try { callback(streams); } catch (e) { console.error('system sound:', e && e.message ? e.message : e); } };
+    if (MAC) {
+      // A Mac: the page has to ask for a picture too (a browser insists on one), and a picture of
+      // the screen needs the Screen Recording permission, which a fresh install does not have
+      // (desktopCapturer then has no screen to give, and the request fails). The page's own frame
+      // is a picture that needs no permission, and it is thrown away at once; the sound is the
+      // system's loopback. The page is sandboxed and its frame may be gone by now: then nothing.
+      give(request.frame ? { video: request.frame, audio: 'loopback' } : {});
+      return;
+    }
     desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 0, height: 0 } }).then(
-      (sources) => callback(sources[0] ? { video: sources[0], audio: 'loopback' } : {}),
-      () => callback({}),
+      (sources) => give(sources[0] ? { video: sources[0], audio: 'loopback' } : {}),
+      () => give({}),
     );
   });
 
@@ -390,6 +408,7 @@ async function main() {
   });
   win.setMenuBarVisibility(false);
   if (state.onTop) win.setAlwaysOnTop(true, 'screen-saver');
+  if (MAC && state.onTop) win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
   win.once('ready-to-show', () => win.show());
   // The window's own page only ever shows J-me: a link goes to the reader beside the cards, or
   // to the person's own browser.
@@ -412,7 +431,7 @@ async function main() {
   // `npm run app -- --demo`: the window opens and the demo starts playing.
   if (process.argv.includes('--demo')) setTimeout(() => win?.webContents.executeJavaScript('window.jmeDemo && window.jmeDemo()', true).catch(() => {}), 2500);
 
-  tray = new Tray(nativeImage.createFromPath(ICON).resize({ width: 16, height: 16 }));
+  tray = new Tray(MAC ? nativeImage.createFromPath(TRAY_TEMPLATE) : nativeImage.createFromPath(ICON).resize({ width: 16, height: 16 }));
   tray.on('click', toggleWindow);
   buildTray();
   globalShortcut.register(HOTKEYS.show, toggleWindow);

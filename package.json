@@ -61,6 +61,7 @@
       "desktop/ui/**",
       "extension/overlay.js",
       "extension/icons/**",
+      "desktop/resources/trayTemplate*.png",
       "ui/worklet.js",
       "!node_modules/@node-llama-cpp/win-x64-cuda/**",
       "!node_modules/@node-llama-cpp/win-x64-cuda-ext/**",
