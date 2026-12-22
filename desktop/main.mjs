@@ -32,7 +32,7 @@ let host = null;
 let origin = '';
 let listening = false;
 let quitting = false;
-let state = { onTop: true, bounds: null, links: 'inside', ai: 'inside', page: 'https://x.com' };
+let state = { onTop: true, bounds: null, links: 'inside', ai: 'inside', page: 'https://x.com', updates: true };
 try { state = { ...state, ...JSON.parse(readFileSync(WINDOW_FILE, 'utf8')) }; } catch {}
 const saveState = () => { try { writeFileSync(WINDOW_FILE, JSON.stringify(state)); } catch {} };
 
@@ -330,6 +330,51 @@ function openLink(url, kind) {
   else openReader(url, kind === 'ai' ? 'ai' : 'link');
 }
 
+// ---- a newer J-me ----
+// The installed app asks GitHub, where the releases are, whether there is a newer one: when it
+// starts and every six hours after. On Windows the new installer is fetched in the background
+// and runs when J-me is closed, so the next opening is the new version; the page shows a line
+// with a button to do it now. Elsewhere (a Mac's own updater takes only an app signed with a
+// certificate from Apple) the line says there is one and opens the download page. Only the
+// request for the release goes out. Settings can switch the asking off.
+const RELEASES = 'https://github.com/jmecompanion1234-afk/J-me/releases/latest';
+const LATEST = 'https://api.github.com/repos/jmecompanion1234-afk/J-me/releases/latest';
+let update = null; // { state: 'ready' (fetched, installs on closing) | 'available' (to download by hand), version }
+let updater = null;
+const sendUpdate = () => { if (win && !win.isDestroyed()) win.webContents.send('jme:update', update); };
+/** Is version a later than b? Numbers between the dots, compared in turn. */
+const later = (a, b) => {
+  const n = (v) => String(v).replace(/^v/, '').split('.').map((x) => parseInt(x, 10) || 0);
+  const [x, y] = [n(a), n(b)];
+  for (let i = 0; i < Math.max(x.length, y.length); i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); }
+  return false;
+};
+async function checkUpdates() {
+  // ($JME_UPDATE_URL: a folder of installers served somewhere else, for a test)
+  const feed = process.env.JME_UPDATE_URL;
+  if (!state.updates || (!app.isPackaged && !feed) || (update && update.state === 'ready')) return;
+  try {
+    if (process.platform === 'win32') {
+      if (!updater) {
+        updater = (await import('electron-updater')).default.autoUpdater;
+        updater.autoDownload = true;
+        updater.autoInstallOnAppQuit = true;
+        if (feed) { updater.setFeedURL({ provider: 'generic', url: feed }); updater.forceDevUpdateConfig = true; }
+        updater.on('update-downloaded', (info) => { update = { state: 'ready', version: info.version }; sendUpdate(); });
+        updater.on('error', (e) => console.error('update:', e && e.message ? e.message : e));
+      }
+      await updater.checkForUpdates();
+    } else {
+      const res = await fetch(feed || LATEST, { headers: { accept: 'application/vnd.github+json', 'user-agent': 'J-me' } });
+      if (!res.ok) return;
+      const tag = (await res.json()).tag_name;
+      if (tag && later(tag, app.getVersion())) { update = { state: 'available', version: String(tag).replace(/^v/, '') }; sendUpdate(); }
+    }
+  } catch (e) {
+    console.error('update:', e && e.message ? e.message : e);
+  }
+}
+
 function buildTray() {
   if (!tray) return;
   tray.setToolTip(listening ? 'J-me: listening' : 'J-me');
@@ -440,6 +485,9 @@ async function main() {
   buildTray();
   globalShortcut.register(HOTKEYS.show, toggleWindow);
   globalShortcut.register(HOTKEYS.listen, toggleListen);
+
+  setTimeout(checkUpdates, 10_000);
+  setInterval(checkUpdates, 6 * 60 * 60 * 1000);
 }
 
 // The page's requests. Only J-me's own page is answered.
@@ -466,7 +514,18 @@ ipcMain.handle('jme:pick-folder', async (e) => {
   const r = await dialog.showOpenDialog(win, { title: 'Choose the folder of your documents', properties: ['openDirectory'] });
   return r.canceled || !r.filePaths[0] ? '' : r.filePaths[0];
 });
-ipcMain.handle('jme:get-window', (e) => (fromOurs(e) ? { onTop: state.onTop, links: state.links, ai: state.ai, hotkeys: { show: (MAC ? 'Cmd' : 'Ctrl') + '+Shift+J', listen: (MAC ? 'Cmd' : 'Ctrl') + '+Shift+L' } } : null));
+ipcMain.handle('jme:get-window', (e) => (fromOurs(e) ? { onTop: state.onTop, links: state.links, ai: state.ai, updates: state.updates, version: app.getVersion(), update, hotkeys: { show: (MAC ? 'Cmd' : 'Ctrl') + '+Shift+J', listen: (MAC ? 'Cmd' : 'Ctrl') + '+Shift+L' } } : null));
+// A newer J-me: whether to ask for one, and "do it now" (Windows: close, install, open again;
+// elsewhere: the download page, in the person's browser).
+ipcMain.handle('jme:set-updates', (e, on) => {
+  if (fromOurs(e)) { state.updates = !!on; saveState(); if (state.updates) void checkUpdates(); }
+  return state.updates;
+});
+ipcMain.on('jme:update-now', (e) => {
+  if (!fromOurs(e) || !update) return;
+  if (update.state === 'ready' && updater) { quitting = true; updater.quitAndInstall(true, true); }
+  else outside(RELEASES);
+});
 ipcMain.handle('jme:set-on-top', (e, on) => { if (fromOurs(e)) setOnTop(on); return state.onTop; });
 // Where "Ask ChatGPT / Claude / Perplexity" opens: some sign-ins (Google's) refuse a page inside an app.
 ipcMain.handle('jme:set-ai', (e, where) => {

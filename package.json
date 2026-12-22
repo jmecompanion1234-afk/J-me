@@ -1,6 +1,6 @@
 {
   "name": "j-me",
-  "version": "0.11.9",
+  "version": "0.12.0",
   "private": true,
   "description": "A local, private 'pull that up' buffer for live conversations: it listens and keeps the searches and prompts the talk is about to need.",
   "license": "MIT",
@@ -24,6 +24,7 @@
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
+    "electron-updater": "^6.8.11",
     "mammoth": "^1.13.1",
     "node-llama-cpp": "^3.22.4",
     "sherpa-onnx-node": "^1.12.0",

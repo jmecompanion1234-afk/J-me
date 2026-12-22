@@ -30,8 +30,10 @@ never leave it.
 3. Press **▶ Play the demo** to see it work. Then pick what to listen to, flip the switch, and
    play anything: a podcast, a video, a call, a live room.
 
-No browser and no account are needed. To update, download the newer installer and run it over
-the old one; settings and models are kept.
+No browser and no account are needed. From version 0.12.0 the app keeps itself up to date: a
+newer version is fetched in the background and goes in when you close J-me. (An older version
+does not: download the newest installer once and run it over the old one. Settings and models
+are kept.)
 
 ### The browser extension
 
@@ -86,6 +88,7 @@ Speech recognition and the brain run on your computer. Nothing is sent anywhere 
 - the lookups for cards that earn one (Wikipedia, DuckDuckGo, Wikimedia Commons, YouTube, and
   open catalogues for songs and shows; only the search words go out),
 - the one-time model downloads,
+- the app asking GitHub whether there is a newer version (settings can switch this off),
 - and whatever you choose to hand to your own AI.
 
 There is no account, no telemetry and no server.

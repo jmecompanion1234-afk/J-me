@@ -58,6 +58,18 @@ machine and can be changed in settings:
 
 On a Mac with Apple's own chip, the memory the chip shares with its graphics is what counts.
 
+## Release it
+
+The installed Windows app updates itself from the GitHub release (electron-updater), so a
+release needs three files from `dist/`, not one: `J-me-Setup-<version>.exe`, its `.blockmap`,
+and `latest.yml`. Without `latest.yml` no installed app sees the release. The tag is
+`v<version>`. On a Mac, and anywhere else, the app only compares its version with the latest
+release's tag and shows a line that opens the download page.
+
+`node tools/update_test.mjs --exe INSTALLED/J-me.exe --feed dist` checks the whole path on
+Windows: it serves `dist/` locally, starts an installed, older J-me pointed at it
+(`JME_UPDATE_URL`), and watches it fetch the newer version, put it in and open again.
+
 ## Test it
 
 ```

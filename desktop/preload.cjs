@@ -11,6 +11,12 @@ contextBridge.exposeInMainWorld('jmeDesktop', {
   setOnTop: (on) => ipcRenderer.invoke('jme:set-on-top', !!on),
   /** The tray changed something about the window. */
   onWindow: (f) => ipcRenderer.on('jme:window', (_e, w) => f(w)),
+  /** A newer J-me: { state: 'ready' | 'available', version }, when there is one. */
+  onUpdate: (f) => ipcRenderer.on('jme:update', (_e, u) => f(u)),
+  /** Install it now (Windows), or open the download page. */
+  updateNow: () => ipcRenderer.send('jme:update-now'),
+  /** Whether J-me asks for a newer version; resolves to what is now set. */
+  setUpdates: (on) => ipcRenderer.invoke('jme:set-updates', !!on),
   /** Tell the shell whether J-me is listening (the tray shows it). */
   listening: (on) => ipcRenderer.send('jme:listening', !!on),
   /** Where a card's links open: 'inside' (the reader beside the cards) or 'browser'. */

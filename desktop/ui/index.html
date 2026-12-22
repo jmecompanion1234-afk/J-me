@@ -108,6 +108,9 @@
   #demohint { display: none; padding: 6px 10px; font-size: 12.5px; color: #8a8f9c; border-bottom: 1px solid #262a33; }
   #demohint.on { display: flex; gap: 8px; align-items: center; }
   #demohint span { flex: 1; }
+  #update { display: none; padding: 6px 10px; font-size: 12.5px; color: #e8e8ec; border-bottom: 1px solid #262a33; }
+  #update.on { display: flex; gap: 8px; align-items: center; }
+  #update span { flex: 1; }
   #demobar { display: none; gap: 8px; align-items: flex-start; padding: 8px 10px; border-bottom: 1px solid #262a33; background: #1b2030; }
   #demobar.on { display: flex; }
   #demobar b { flex: 0 0 auto; font-size: 11px; background: #6ea8fe; color: #111; border-radius: 4px; padding: 1px 6px; margin-top: 1px; }
@@ -154,6 +157,7 @@
     <button class="ic" id="gear" title="Settings">⚙</button>
   </div>
   <div id="note"></div>
+  <div id="update" role="status" aria-live="polite"><span id="updatetext"></span><button class="pill" id="updatego"></button><button class="pill x" id="updatehide" title="Hide this" aria-label="Hide this">×</button></div>
   <div id="demohint"><span>New here? See J-me work on a recorded conversation.</span><button class="pill" id="demoplay">▶ Play the demo (2½ min)</button><button class="pill x" id="demohide" title="Hide this" aria-label="Hide this">×</button></div>
   <div id="demobar" role="status" aria-live="polite"><b>DEMO</b><span id="democap"></span><button class="pill" id="demostop">End demo</button></div>
   <div id="shelf" hidden>
@@ -253,7 +257,7 @@ the indemnity clause"></textarea>
     <section class="desk">
       <h2>The window</h2>
       <label><input type="checkbox" id="ontopbox"> Stay on top of other windows (a fullscreen video too)</label>
-      <p><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>J</kbd> shows or hides J-me from anywhere. <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>L</kbd> starts or stops listening.</p>
+      <p><kbd class="modkey">Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>J</kbd> shows or hides J-me from anywhere. <kbd class="modkey">Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>L</kbd> starts or stops listening.</p>
       <label class="f">A card's links open
         <select id="linkspref"><option value="inside">Inside J-me, beside the cards</option><option value="browser">In my own browser</option></select>
       </label>
@@ -262,6 +266,12 @@ the indemnity clause"></textarea>
         <select id="aipref"><option value="inside">Inside J-me, beside the cards</option><option value="browser">In my own browser, where I am signed in</option></select>
       </label>
       <p>Inside J-me you sign in to it once, with an email and password or an emailed code. “Continue with Google” is refused inside any app: if that is how you sign in, choose your own browser. J-me then steps out of the way so the page can be seen, and is on top again when you come back to it.</p>
+    </section>
+
+    <section class="desk">
+      <h2>A newer J-me</h2>
+      <label><input type="checkbox" id="updatesbox"> Look for a newer J-me when it starts</label>
+      <p id="updatesnote"></p>
     </section>
 
     <section class="desk">

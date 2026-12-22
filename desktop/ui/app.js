@@ -117,12 +117,35 @@ listenEl.onchange = async () => {
 // The tray and the hotkey flip the same switch.
 window.jmeToggleListen = () => { if (busy) return; listenEl.checked = !listenEl.checked; listenEl.onchange(); };
 
+// ---- a newer J-me ----
+// Windows fetches it by itself and it goes in when J-me is closed ('ready'); elsewhere the
+// person downloads it ('available').
+function showUpdate(u) {
+  if (!u || !u.version) return;
+  const ready = u.state === 'ready';
+  $('updatetext').textContent = ready ? `J-me ${u.version} is ready. It goes in when you close J-me.` : `J-me ${u.version} is out.`;
+  $('updatego').textContent = ready ? 'Restart now' : 'Get it';
+  $('update').classList.add('on');
+}
+function aboutUpdates(version) {
+  const win = desk && desk.platform === 'win32';
+  $('updatesnote').textContent = `This is J-me ${version || ''}. ` + (win
+    ? 'A newer one is fetched in the background and goes in when you close J-me, so the next time it opens it is the new one. '
+    : 'When there is a newer one, a line at the top says so and opens the download page. ')
+    + 'Only the question "what is the latest release?" goes out, to GitHub, where J-me is published.';
+}
+
 // ---- stay on top ----
 const ontopBtn = $('ontop'), ontopBox = $('ontopbox');
 const linksEl = $('linkspref');
 const showOnTop = (on) => { ontopBtn.classList.toggle('on', on); ontopBox.checked = on; ontopBtn.title = on ? 'Staying on top of other windows (click to release)' : 'Stay on top of other windows'; };
 if (desk) {
-  desk.getWindow().then((w) => { if (w) { showOnTop(w.onTop); linksEl.value = w.links || 'inside'; $('aipref').value = w.ai || 'inside'; } });
+  desk.getWindow().then((w) => { if (w) { showOnTop(w.onTop); linksEl.value = w.links || 'inside'; $('aipref').value = w.ai || 'inside'; $('updatesbox').checked = w.updates !== false; aboutUpdates(w.version); showUpdate(w.update); } });
+  if (desk.platform === 'darwin') for (const k of document.querySelectorAll('kbd.modkey')) k.textContent = 'Cmd';
+  $('updatesbox').onchange = async (e) => { e.target.checked = await desk.setUpdates(e.target.checked); };
+  desk.onUpdate(showUpdate);
+  $('updatego').onclick = () => desk.updateNow();
+  $('updatehide').onclick = () => $('update').classList.remove('on');
   linksEl.onchange = async () => { linksEl.value = await desk.setLinks(linksEl.value); };
   $('inspect').onclick = async () => {
     const st = $('inspectstate'), b = $('inspect');

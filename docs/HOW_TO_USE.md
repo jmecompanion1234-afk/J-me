@@ -110,6 +110,8 @@ from J-me, with its own cookies and no access to the microphone.
 - **The AI a card hands off to**, and where it opens.
 - **An optional API key**, so the answer appears inside the card (**Answer here**).
 - **Where links open**: inside J-me or in your own browser.
+- **A newer J-me**: whether J-me looks for a newer version when it starts, and which version
+  this is.
 
 Settings, models and session logs live in your user profile (`%APPDATA%\J-me` on Windows,
 `~/Library/Application Support/J-me` on a Mac).
@@ -274,8 +276,8 @@ page that viewers open next to the episode and that follows the player. The comm
   queue and a brain (Ollama, or its built-in one) on this computer.
 - **The extension** runs the same three inside the browser.
 - **What goes out:** the lookups for cards that earn one (Wikipedia, DuckDuckGo, Wikimedia
-  Commons, YouTube, the song and show catalogues), the one-time model downloads, and what you
-  hand to your own AI. The sound and the transcript never leave the computer.
+  Commons, YouTube, the song and show catalogues), the one-time model downloads, the app's
+  question to GitHub about a newer version, and what you hand to your own AI. The sound and the transcript never leave the computer.
 
 ## When something is off
 
@@ -286,8 +288,10 @@ page that viewers open next to the episode and that follows the player. The comm
 - **The green bar does not move.** J-me is listening to the wrong thing. Stop, pick the other
   source, and start again. On a Mac, if "This computer's sound" gives nothing, see the
   permission described in [MAC.md](MAC.md).
-- **The app is an old version.** It does not update itself. Download the newest installer and
-  run it over the old one.
+- **The app is an old version.** From 0.12.0 on Windows it updates itself: a line at the top
+  says "J-me … is ready", and it goes in when you close J-me (or press **Restart now**). On a
+  Mac the line says a newer one is out and opens the download page. A version older than
+  0.12.0 does not look: download the newest installer once and run it over the old one.
 
 **The extension**
 
