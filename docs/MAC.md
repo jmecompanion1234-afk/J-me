@@ -74,8 +74,10 @@ application that asked, and a terminal would be the one asking.
   the system.
 - The window is a panel (`type: 'panel'`, the kind Spotlight is): the only kind a Mac draws over
   another app's fullscreen video while the app keeps its Dock icon. Staying on top also sets it
-  visible on every space. A panel does not activate the app when clicked (`win.isFocused()` reads
-  false) though it takes typing: if an input ever refuses keys on a Mac, look here.
+  visible on every space. A real click makes it the key window (`win.isFocused()` true, `focus` and
+  `blur` fire), so the hotkeys, going back on top after a link is handed to the browser, typing,
+  copy and paste, and the save and folder dialogs behave as on Windows (all tried by hand). A
+  test tool's synthetic clicks do not make it key, so a harness reads `isFocused()` false.
 - The grant J-me holds for the computer's sound is "System Audio Recording Only"; it never has, or
   needs, the Screen Recording one.
 - The harness turns off Chromium's audio-service sandbox on a Mac when it feeds a file as the
