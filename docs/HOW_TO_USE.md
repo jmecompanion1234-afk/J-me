@@ -7,7 +7,8 @@ talk moves on. Anything still in the queue is one tap away, with the links alrea
 There are two ways to use it, and they show the same cards:
 
 - **[The desktop app](#the-desktop-app)**: its own window, for anything the computer plays or
-  the microphone hears. Windows has an installer; a Mac builds it ([MAC.md](MAC.md)).
+  the microphone hears. Windows has an installer; a Mac has a download with one extra step
+  the first time ([MAC.md](MAC.md)).
 - **[The browser extension](#the-browser-extension)**: Chrome or Edge, for a tab or the
   microphone. Nothing else to install.
 

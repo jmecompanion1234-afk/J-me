@@ -1,18 +1,21 @@
 # J-me on a Mac
 
 What a Mac needs that Windows does not, from the first run on a Mac mini (Apple M4 Pro, macOS 26.3,
-December 2026). Apple silicon only so far; an Intel Mac has not been tried. There is no Mac
-download yet: the app is built on the Mac itself (below).
+December 2026). Apple silicon only so far; an Intel Mac has not been tried. The download is the
+`.dmg` on the [latest release](https://github.com/jmecompanion1234-afk/J-me/releases/latest).
 
-## Using a build someone sent you
+## Using the download
 
 The app is signed by its builder, not by Apple, so macOS refuses the first opening of a copy that
-was downloaded. (This part is written from how macOS treats such apps in general: the one Mac it
-has run on built its own copy, which is not refused.) Open it anyway, once:
+was downloaded: *Apple could not verify "J-me" is free of malware that may harm your Mac or
+compromise your privacy.* Open it anyway, once (seen on macOS 26.3):
 
 1. Drag J-me from the disk image into Applications and open it. Close the refusal.
 2. System Settings, Privacy & Security, scroll down to the line about J-me, press **Open Anyway**,
-   and confirm.
+   and confirm (the Mac may ask for your password or Touch ID).
+
+A newer version does not install itself on a Mac: a line at the top of J-me says when one is
+out and opens the download page. Download it and drag it over the old one.
 
 After that it opens like any app. The first run downloads the speech models, about 250 MB, once.
 

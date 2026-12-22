@@ -15,7 +15,7 @@ never leave it.
 | | What you need | How |
 |---|---|---|
 | **Windows app** | Windows 10 or 11, 64-bit | [Download the installer](https://github.com/jmecompanion1234-afk/J-me/releases/latest) and run it |
-| **Mac app** | Apple silicon, macOS 14.2 or later | No download yet: [build it on the Mac](docs/MAC.md) |
+| **Mac app** | Apple silicon, macOS 14.2 or later | [Download the .dmg](https://github.com/jmecompanion1234-afk/J-me/releases/latest), then one step to open it (below) |
 | **Browser extension** | Chrome or Edge | [Download the zip](https://github.com/jmecompanion1234-afk/J-me/releases/latest/download/J-me-extension.zip) and load it (steps below) |
 
 ### The Windows app
@@ -34,6 +34,21 @@ No browser and no account are needed. From version 0.12.0 the app keeps itself u
 newer version is fetched in the background and goes in when you close J-me. (An older version
 does not: download the newest installer once and run it over the old one. Settings and models
 are kept.)
+
+### The Mac app
+
+1. Download `J-me-…-mac-arm64.dmg` from the
+   **[latest release](https://github.com/jmecompanion1234-afk/J-me/releases/latest)**, open it,
+   and drag J-me into Applications.
+2. Open J-me. It is not signed by Apple yet, so the first time macOS says *Apple could not
+   verify "J-me" is free of malware that may harm your Mac or compromise your privacy.* Close
+   that, open **System Settings, Privacy & Security**, scroll to the line about J-me, and press
+   **Open Anyway**. This is needed once.
+3. From there it is the same as on Windows: the welcome screen, the demo, the switch. macOS
+   asks for the microphone the first time you use it.
+
+The Mac app is new and has been tried on one Mac. It tells you when a newer version is out
+but does not install it by itself. More in [docs/MAC.md](docs/MAC.md).
 
 ### The browser extension
 
@@ -95,9 +110,9 @@ There is no account, no telemetry and no server.
 
 ## Status
 
-Early, working, rough edges. Windows is the released app. The Mac app builds and runs on
-Apple silicon but has no download yet and has been tried on one machine. Linux can run it
-from source with the microphone only.
+Early, working, rough edges. Windows is the app that has been used most. The Mac app (Apple
+silicon) is new and has been tried on one machine. Linux can run it from source with the
+microphone only.
 
 ## For developers
 
