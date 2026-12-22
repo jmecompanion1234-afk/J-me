@@ -10,6 +10,7 @@ import { existsSync, mkdirSync, createWriteStream, rmSync, writeFileSync } from 
 import { pipeline } from 'node:stream/promises';
 import { Readable } from 'node:stream';
 import { spawnSync } from 'node:child_process';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -31,6 +32,12 @@ let BRAIN = process.env.JME_MODEL;
 let reason = BRAIN ? `JME_MODEL is set` : '';
 if (!BRAIN && process.argv.includes('--small')) { BRAIN = SMALL; reason = '--small'; }
 if (!BRAIN && process.argv.includes('--large')) { BRAIN = LARGE; reason = '--large'; }
+if (!BRAIN && process.platform === 'darwin' && process.arch === 'arm64') {
+  // A Mac with Apple's chip: its graphics run on the machine's own memory.
+  const gb = Math.round(os.totalmem() / 2 ** 30);
+  BRAIN = gb >= 16 ? LARGE : SMALL;
+  reason = `Apple silicon, ${gb} GB of memory`;
+}
 if (!BRAIN) {
   const gpu = gpuMemoryMb();
   if (gpu.mb >= 6000) { BRAIN = LARGE; reason = `${gpu.name}, ${Math.round(gpu.mb / 1024)} GB`; }

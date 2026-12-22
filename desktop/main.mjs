@@ -3,7 +3,7 @@
 // same one `npm start` runs, in a process of its own (desktop/host.ts); the window is its page.
 //
 //   npm run app
-import { app, BrowserWindow, Menu, Tray, WebContentsView, screen, desktopCapturer, dialog, globalShortcut, ipcMain, nativeImage, session, shell, utilityProcess } from 'electron';
+import { app, BrowserWindow, Menu, Tray, WebContentsView, screen, desktopCapturer, dialog, globalShortcut, ipcMain, nativeImage, session, shell, systemPreferences, utilityProcess } from 'electron';
 import path from 'node:path';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -14,6 +14,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = app.isPackaged ? app.getAppPath() : path.resolve(HERE, '..');
 const ICON = path.join(ROOT, 'extension', 'icons', '128.png');
 const HOTKEYS = { show: 'CommandOrControl+Shift+J', listen: 'CommandOrControl+Shift+L' };
+const MAC = process.platform === 'darwin';
 
 app.setName('J-me');
 // Settings, session logs and the window's place live in the user's app-data folder
@@ -345,13 +346,21 @@ async function main() {
   const ALLOWED = new Set(['media', 'display-capture', 'fullscreen', 'clipboard-sanitized-write']);
   ses.setPermissionRequestHandler((wc, permission, cb, details) => {
     const top = ours(details.requestingUrl ?? wc.getURL());
-    cb(permission === 'fullscreen' ? true : top && ALLOWED.has(permission));
+    const ok = permission === 'fullscreen' ? true : top && ALLOWED.has(permission);
+    // A Mac asks the person itself, once, before an app may hear the microphone.
+    if (ok && MAC && permission === 'media' && (details.mediaTypes ?? []).includes('audio')) {
+      systemPreferences.askForMediaAccess('microphone').then((yes) => cb(yes), () => cb(false));
+      return;
+    }
+    cb(ok);
   });
   ses.setPermissionCheckHandler((_wc, permission, requestingOrigin) => permission === 'fullscreen' || (ours(requestingOrigin) && ALLOWED.has(permission)));
-  // "This computer's sound": the system's loopback audio, no dialog. (Windows. Elsewhere the
-  // request is refused and the page says so; the microphone works everywhere.)
+  // "This computer's sound": the system's loopback audio, with no share dialog. Windows gives it
+  // freely. A Mac (14.2 or later) asks the person once, under Screen & System Audio Recording,
+  // and gives nothing until they agree. Elsewhere the request is refused and the page says so;
+  // the microphone works everywhere.
   ses.setDisplayMediaRequestHandler((request, callback) => {
-    if (!ours(request.securityOrigin) || process.platform !== 'win32') { callback({}); return; }
+    if (!ours(request.securityOrigin) || (process.platform !== 'win32' && !MAC)) { callback({}); return; }
     desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 0, height: 0 } }).then(
       (sources) => callback(sources[0] ? { video: sources[0], audio: 'loopback' } : {}),
       () => callback({}),
@@ -426,7 +435,7 @@ ipcMain.handle('jme:save-text', async (e, name, text) => {
   const safe = String(name || 'J-me transcript').replace(/[\\/:*?"<>|]/g, ' ').slice(0, 80);
   const r = await dialog.showSaveDialog(win, { title: 'Save the transcript', defaultPath: path.join(app.getPath('documents'), safe + '.txt'), filters: [{ name: 'Text', extensions: ['txt'] }] });
   if (r.canceled || !r.filePath) return '';
-  writeFileSync(r.filePath, text.replace(/\r?\n/g, '\r\n'));
+  writeFileSync(r.filePath, text.replace(/\r?\n/g, process.platform === 'win32' ? '\r\n' : '\n'));
   return r.filePath;
 });
 ipcMain.handle('jme:pick-folder', async (e) => {
@@ -434,7 +443,7 @@ ipcMain.handle('jme:pick-folder', async (e) => {
   const r = await dialog.showOpenDialog(win, { title: 'Choose the folder of your documents', properties: ['openDirectory'] });
   return r.canceled || !r.filePaths[0] ? '' : r.filePaths[0];
 });
-ipcMain.handle('jme:get-window', (e) => (fromOurs(e) ? { onTop: state.onTop, links: state.links, ai: state.ai, hotkeys: { show: 'Ctrl+Shift+J', listen: 'Ctrl+Shift+L' } } : null));
+ipcMain.handle('jme:get-window', (e) => (fromOurs(e) ? { onTop: state.onTop, links: state.links, ai: state.ai, hotkeys: { show: (MAC ? 'Cmd' : 'Ctrl') + '+Shift+J', listen: (MAC ? 'Cmd' : 'Ctrl') + '+Shift+L' } } : null));
 ipcMain.handle('jme:set-on-top', (e, on) => { if (fromOurs(e)) setOnTop(on); return state.onTop; });
 // Where "Ask ChatGPT / Claude / Perplexity" opens: some sign-ins (Google's) refuse a page inside an app.
 ipcMain.handle('jme:set-ai', (e, where) => {

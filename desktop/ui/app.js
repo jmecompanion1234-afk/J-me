@@ -17,11 +17,20 @@ let audioCtx = null, streams = [], busy = false, demoEl = null;
 async function systemAudio() {
   // In the app this is the computer's own sound, no dialog; in a browser the share dialog asks
   // (pick a tab or the screen, and tick "share audio"). The picture is dropped at once.
-  const s = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+  // On a Mac the system asks the person once, and until they have said yes there is nothing to hear.
+  const MAC = 'this Mac gave no sound to listen to: allow J-me under System Settings, Privacy & Security, Screen & System Audio Recording, then open J-me again (macOS 14.2 or later)';
+  const mac = desk && desk.platform === 'darwin';
+  let s;
+  try {
+    s = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+  } catch (e) {
+    if (mac) throw new Error(MAC);
+    throw e;
+  }
   for (const t of s.getVideoTracks()) t.stop();
   if (!s.getAudioTracks().length) {
     s.getTracks().forEach((t) => t.stop());
-    throw new Error(desk ? (desk.platform === 'win32' ? 'this computer gave no sound to listen to' : "this computer's sound can only be captured on Windows so far: use the microphone") : 'no audio in that share: pick a tab or the screen and tick "share audio"');
+    throw new Error(desk ? (mac ? MAC : desk.platform === 'win32' ? 'this computer gave no sound to listen to' : "this computer's sound can only be captured on Windows and macOS so far: use the microphone") : 'no audio in that share: pick a tab or the screen and tick "share audio"');
   }
   return s;
 }
@@ -272,7 +281,7 @@ function renderWelcome() {
   if (showGet) get.textContent = 'Get the brain (' + b.suitable.gb + ' GB)';
   const ok = info.active || getting;
   $('w-done').textContent = ok ? 'Start using J-me' : 'Skip the brain for now';
-  $('w-foot').textContent = ok ? (desk ? 'Ctrl+Shift+J shows or hides J-me from anywhere. Everything here is also under ⚙.' : 'Everything here is also under ⚙.') : 'Without a brain, cards come only from the calculator and the spoken cues ("pull up a picture of…"). You can get it later under ⚙.';
+  $('w-foot').textContent = ok ? (desk ? (desk.platform === 'darwin' ? 'Cmd' : 'Ctrl') + '+Shift+J shows or hides J-me from anywhere. Everything here is also under ⚙.' : 'Everything here is also under ⚙.') : 'Without a brain, cards come only from the calculator and the spoken cues ("pull up a picture of…"). You can get it later under ⚙.';
 }
 $('w-get').onclick = () => { brainErr = ''; $('w-get').hidden = true; jme.send({ type: 'brain-get' }); };
 $('w-done').onclick = () => { welEl.hidden = true; jme.set({ welcomed: true }); listenEl.focus(); };

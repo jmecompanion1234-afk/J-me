@@ -69,6 +69,7 @@
     "asarUnpack": [
       "node_modules/sherpa-onnx-node/**",
       "node_modules/sherpa-onnx-win-x64/**",
+      "node_modules/sherpa-onnx-darwin-*/**",
       "node_modules/node-llama-cpp/bins/**",
       "node_modules/node-llama-cpp/llama/**",
       "node_modules/@node-llama-cpp/**"
@@ -78,6 +79,21 @@
         "nsis"
       ],
       "icon": "desktop/resources/icon.png"
+    },
+    "mac": {
+      "target": [
+        "dmg"
+      ],
+      "category": "public.app-category.productivity",
+      "icon": "desktop/resources/icon-mac.png",
+      "artifactName": "J-me-${version}-mac-${arch}.${ext}",
+      "hardenedRuntime": true,
+      "entitlements": "desktop/resources/entitlements.mac.plist",
+      "entitlementsInherit": "desktop/resources/entitlements.mac.plist",
+      "extendInfo": {
+        "NSMicrophoneUsageDescription": "J-me listens to the microphone to find what the conversation is about to need. The sound stays on this Mac.",
+        "NSAudioCaptureUsageDescription": "J-me listens to this Mac's sound (a call, a video, a live room) to find what the talk is about to need. The sound stays on this Mac."
+      }
     },
     "nsis": {
       "oneClick": true,

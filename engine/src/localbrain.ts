@@ -65,7 +65,8 @@ function runtime(): Promise<{ m: LlamaModule; llama: Llama }> {
 
 /** The model for this machine. Automatic: 7B with 6 GB or more of memory on a graphics card of
  *  its own, 3B with 3 GB or more, else 1.5B. Memory that a processor's built-in graphics shares
- *  with the system does not count: it is as slow as the processor it belongs to. */
+ *  with the system does not count: it is as slow as the processor it belongs to (a Mac with
+ *  Apple's own chip aside, where the shared memory is what the graphics run on). */
 export async function suitableModel(size: BrainSize = 'auto'): Promise<LocalModel & { gpu: string; size: Exclude<BrainSize, 'auto'>; auto: Exclude<BrainSize, 'auto'> }> {
   const { llama } = await runtime();
   const gpu = llama.gpu ? String(llama.gpu) : 'cpu';
@@ -78,6 +79,8 @@ export async function suitableModel(size: BrainSize = 'auto'): Promise<LocalMode
       const builtIn = /\b(UHD|HD|Iris|Xe)\b.*Graphics|Radeon\(TM\)\s*(\d+\w*\s*)?Graphics|Radeon\s+Vega|Adreno|Microsoft Basic/i.test(names);
       const card = /\b(RTX|GTX|Quadro|Tesla|Arc\b|RX\s?\d|Radeon Pro)/i.test(names);
       if (builtIn && !card) own = 0;
+      // Apple's own chips are the exception: all of their memory is shared and it is fast.
+      if (gpu === 'metal' && process.arch === 'arm64') own = v.total;
     }
   } catch {}
   const auto = own >= 6e9 ? 'large' : own >= 3e9 ? 'small' : 'light';
